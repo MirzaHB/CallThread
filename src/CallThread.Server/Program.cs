@@ -8,6 +8,7 @@ using CallThread.Server;
 
 // Build an empty host on purpose: the default builder would read appsettings.json from the
 // working directory, which is the user's project, not ours.
+args = ServerOptions.NormalizeArgs(args);
 var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = args });
 builder.Configuration
     .AddEnvironmentVariables(prefix: "CALLTHREAD_")

@@ -1,0 +1,3 @@
+method M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  src/Shop.Application/OrderService.cs:19
+up:
+  implements IOrderService.PlaceAsync  src/Shop.Application/OrderService.cs:9

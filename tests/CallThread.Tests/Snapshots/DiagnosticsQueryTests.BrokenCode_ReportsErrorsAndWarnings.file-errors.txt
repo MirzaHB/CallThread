@@ -1,0 +1,4 @@
+2 errors in src/Shop.Application/Broken.cs
+src/Shop.Application/Broken.cs
+  5    error CS0103: The name 'missingValue' does not exist in the current context
+  12   error CS0029: Cannot implicitly convert type 'int' to 'string'

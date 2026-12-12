@@ -1,0 +1,4 @@
+callers of M:Shop.Domain.Catalog.Product.CountProducts  (depth 3)
+Product.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:47
+└─ Category.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:37  via CatalogNode.CountProducts
+   └─ Category.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:37  via CatalogNode.CountProducts  ↻ recursive

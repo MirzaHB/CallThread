@@ -14,7 +14,12 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLev
         ["--solution"] = "solution",
         ["--max-output"] = "maxOutput",
         ["--log-level"] = "logLevel",
+        ["--watch"] = "watch",
     };
+
+    /// <summary>Turns value-less flags into key=value pairs the configuration binder understands.</summary>
+    public static string[] NormalizeArgs(string[] args)
+        => [.. args.Select(a => a.Equals("--no-watch", StringComparison.OrdinalIgnoreCase) ? "--watch=false" : a)];
 
     public static string Version { get; } =
         typeof(ServerOptions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -24,6 +29,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLev
         "CallThread answers questions about the C# solution in this folder using the compiler (Roslyn), " +
         "so results are exact and much smaller than reading files. Prefer it over grep/reading files for: " +
         "where a type or member is defined, who references or calls it, what implements an interface or overrides a member, " +
+        "class hierarchies (type_hierarchy), and how a feature flows: callers/callees give multi-level call trees that resolve interface calls to their implementations, " +
         "a type's members and signatures, a file's structure, and how projects depend on each other. " +
         "Symbols can be passed as simple names (OrderService), qualified names (OrderService.PlaceAsync) or the exact ids " +
         "these tools print (e.g. M:Shop.OrderService.PlaceAsync(Shop.OrderRequest)); reuse printed ids in follow-up calls. " +
@@ -32,6 +38,8 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLev
     public static ServerOptions Bind(IConfiguration config)
     {
         var workspace = new WorkspaceOptions { SolutionPath = config["solution"] };
+        if (bool.TryParse(config["watch"], out var watch))
+            workspace.WatchFiles = watch;
         if (int.TryParse(config["maxOutput"], out var max) && max >= 1000)
             workspace.MaxOutputChars = max;
 

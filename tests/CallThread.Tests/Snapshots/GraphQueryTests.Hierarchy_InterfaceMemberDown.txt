@@ -1,0 +1,6 @@
+method M:Shop.Domain.Catalog.ICatalogNode.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:13
+up: overrides/implements nothing
+implemented by (3):
+  └─ CatalogNode.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:24 [abstract]
+     ├─ Category.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:37
+     └─ Product.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:47

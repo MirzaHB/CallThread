@@ -1,0 +1,6 @@
+class T:Shop.Domain.Catalog.Category  src/Shop.Domain/Catalog/CatalogNode.cs:27
+base types (nearest first):
+  CatalogNode  src/Shop.Domain/Catalog/CatalogNode.cs:16 [abstract]
+interfaces:
+  ICatalogNode  src/Shop.Domain/Catalog/CatalogNode.cs:9  (via CatalogNode)
+  IEntity  src/Shop.Domain/Catalog/CatalogNode.cs:3  (via CatalogNode)

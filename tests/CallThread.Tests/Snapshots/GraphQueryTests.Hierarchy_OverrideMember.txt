@@ -1,0 +1,5 @@
+method M:Shop.Domain.Pricing.LoyaltyDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:22
+up:
+  overrides PercentageDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:17
+  overrides DiscountPolicy.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:8
+down: none in the solution

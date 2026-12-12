@@ -8,10 +8,10 @@ A local [MCP](https://modelcontextprotocol.io) server that answers questions abo
 
 ```
 > find_references OrderService.PlaceAsync
-M:Shop.Application.OrderService.PlaceAsync(...) — 5 refs in 3 files
+M:Shop.Application.OrderService.PlaceAsync(...) — 5 refs in 4 files
 Shop.Api
   src/Shop.Api/Controllers/OrdersController.cs
-    15  OrdersController.Create  (via IOrderService.PlaceAsync)
+    14  OrdersController.Create  (via IOrderService.PlaceAsync)
     ...
 ```
 
@@ -76,6 +76,9 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `get_source` | The source of one member or type, without the rest of the file |
 | `find_references` | Every usage, grouped by project and file, including calls through interfaces and overrides |
 | `find_implementations` | Implementations of interfaces and interface members, overrides, and derived classes |
+| `type_hierarchy` | Base chain, inherited interfaces and the full derived/implementing tree of a type; what a member overrides/implements and what overrides it |
+| `callers` | Call tree of who calls a method/property, several levels up, including calls through interfaces and base members |
+| `callees` | Call tree of what a method calls, in source order, resolving interface/virtual calls to their implementations |
 
 The roadmap (call graphs, DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
 

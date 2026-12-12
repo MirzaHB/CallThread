@@ -27,6 +27,13 @@ public sealed partial class CodeQueries
                 var view = await ViewAsync(ct).ConfigureAwait(false);
                 o.Line($"State: ready · {Output.Plural(view.PrimaryProjects.Count, "project")} · loaded in {host.LoadElapsed.TotalSeconds:F1}s");
                 o.Line("Projects: " + string.Join(", ", view.PrimaryProjects.Select(p => ProjectLabel(view, p))));
+                var (refreshedAt, summary) = host.LastRefresh;
+                var freshness = $"Snapshot version {host.Version} · file watching {(host.IsWatching ? "on" : "off")}";
+                if (refreshedAt is { } at)
+                    freshness += $" · last refresh {at:HH:mm:ss} ({summary})";
+                if (host.IsReloading)
+                    freshness += " · re-evaluating project files…";
+                o.Line(freshness);
                 break;
             case WorkspaceState.Loading:
                 o.Line($"State: loading · {Output.Plural(host.ProjectsEvaluated, "project")} evaluated · {host.LoadElapsed.TotalSeconds:F0}s so far");
@@ -58,7 +65,7 @@ public sealed partial class CodeQueries
                 StringComparer.OrdinalIgnoreCase);
 
         var o = new Output(Budget);
-        o.Line($"{Output.Plural(projects.Count, "project")} in dependency order (→ = references)");
+        o.Line($"{Output.Plural(projects.Count, "project")} in dependency order (→ = direct project references)");
         var width = projects.Max(p => ProjectLabel(view, p).Length) + 2;
         foreach (var p in projects)
         {
@@ -72,16 +79,24 @@ public sealed partial class CodeQueries
                 (OutputKind.ConsoleApplication or OutputKind.WindowsApplication, _) => "exe",
                 _ => "lib",
             };
-            var refs = p.ProjectReferences
+            var allRefs = p.ProjectReferences
                 .Select(r => view.Solution.GetProject(r.ProjectId))
                 .OfType<Project>()
+                .ToArray();
+            // MSBuild flattens transitive references; show the ones the project file declares.
+            var direct = info.ProjectReferences.Count == 0
+                ? allRefs
+                : allRefs.Where(r => r.FilePath is not null && info.ProjectReferences.Contains(Path.GetFullPath(r.FilePath))).ToArray();
+            var refs = direct
                 .Select(SolutionView.DisplayName)
                 .Distinct()
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var transitive = allRefs.Select(SolutionView.DisplayName).Distinct().Count() - refs.Length;
             var tfm = tfmsByFile.GetValueOrDefault(p.FilePath ?? p.Name, "?");
             var line = $"{Output.Pad(ProjectLabel(view, p), width)}{Output.Pad(kind, 6)}{tfm}";
             if (refs.Length > 0) line += "  → " + string.Join(", ", refs);
+            if (transitive > 0) line += $" (+{transitive} transitive)";
             o.Line(line);
             o.Line($"  {view.RelativePath(p.FilePath)}");
             if (includePackages && info.Packages.Count > 0)
@@ -114,11 +129,13 @@ public sealed partial class CodeQueries
     }
 
     /// <summary>Bits of a project file Roslyn doesn't expose: the SDK and package references.</summary>
-    private sealed record ProjectFileInfo(string? Sdk, IReadOnlyList<string> Packages)
+    private sealed record ProjectFileInfo(string? Sdk, IReadOnlyList<string> Packages, IReadOnlySet<string> ProjectReferences)
     {
+        private static readonly IReadOnlySet<string> None = new HashSet<string>();
+
         public static ProjectFileInfo Read(string? path)
         {
-            if (path is null || !File.Exists(path)) return new(null, []);
+            if (path is null || !File.Exists(path)) return new(null, [], None);
             try
             {
                 var doc = XDocument.Load(path);
@@ -129,11 +146,17 @@ public sealed partial class CodeQueries
                     .Where(p => p.Name is not null)
                     .Select(p => p.Version is null ? p.Name! : $"{p.Name} {p.Version}")
                     .ToArray();
-                return new(sdk, packages);
+                var dir = Path.GetDirectoryName(path)!;
+                var projectRefs = doc.Descendants("ProjectReference")
+                    .Select(e => e.Attribute("Include")?.Value)
+                    .Where(v => !string.IsNullOrWhiteSpace(v) && !v.Contains("$(", StringComparison.Ordinal))
+                    .Select(v => Path.GetFullPath(Path.Combine(dir, v!.Replace('\\', Path.DirectorySeparatorChar))))
+                    .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                return new(sdk, packages, projectRefs);
             }
             catch (System.Xml.XmlException)
             {
-                return new(null, []);
+                return new(null, [], None);
             }
         }
     }

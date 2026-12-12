@@ -1,0 +1,9 @@
+callers of M:Shop.Domain.Orders.OrderValidator.Validate(Shop.Domain.Orders.OrderRequest)  (depth 3)
+OrderValidator.Validate  src/Shop.Domain/Orders/IOrderValidator.cs:12
+└─ OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:21  via IOrderValidator.Validate
+   ├─ OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:14  via IOrderService.PlaceAsync
+   ├─ OrdersController.Reorder  src/Shop.Api/Controllers/OrdersController.cs:30  via IOrderService.PlaceAsync
+   ├─ QuickBuyEndpoint.Handle  src/Shop.Api/QuickBuyEndpoint.cs:10  via IOrderService.PlaceAsync
+   │  └─ (top-level statements)  src/Shop.Api/Program.cs:18
+   ├─ RecurringOrderJob.ExecuteAsync  src/Shop.Api/RecurringOrderJob.cs:12  via IOrderService.PlaceAsync
+   └─ OrderServiceTests.PlaceAsync_StoresOrder  tests/Shop.Tests/OrderServiceTests.cs:17 [test]

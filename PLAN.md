@@ -1,6 +1,6 @@
 # Roslyn MCP Extension: Project Plan
 
-_Working name: **CallThread** (rename freely). Status: planning, nothing built yet._
+_Working name: **CallThread** (rename freely). Status: M0 and M1 built (see README.md); next up M2._
 
 ## 1. Goal
 
@@ -57,7 +57,7 @@ Claude Code / Claude Desktop
 |---|---|---|
 | Runtime | .NET 10 (LTS) console app | Current LTS; supports `dnx` one-shot tool execution |
 | MCP | `ModelContextProtocol` NuGet (official C# SDK, v2.x stable) with `Microsoft.Extensions.Hosting`, stdio transport | Official, attribute-based tools, maintained by Microsoft + Anthropic |
-| Loading code | `Microsoft.CodeAnalysis.Workspaces.MSBuild` (MSBuildWorkspace) + `Microsoft.Build.Locator` | Real project evaluation: references, package refs, source generators, conditional compilation |
+| Loading code | `Microsoft.CodeAnalysis.Workspaces.MSBuild` (MSBuildWorkspace) | Real project evaluation: references, package refs, source generators, conditional compilation. Since Roslyn 4.9 MSBuild runs out of process (BuildHost), so no in-process MSBuildLocator is needed |
 | Symbol search | `SymbolFinder` (FindReferences, FindImplementations, FindDerivedClasses, FindCallers) | Deterministic, compiler-accurate |
 | Stable symbol handles | Roslyn documentation-comment IDs, e.g. `M:Shop.Orders.OrderService.Place(Shop.Orders.OrderRequest)` | Claude can pass the exact ID back in follow-up calls, no ambiguity |
 | Logging | stderr only (stdout is the MCP channel) | Writing to stdout corrupts the protocol |
@@ -274,7 +274,7 @@ claude mcp add callthread -- dotnet run --project /path/to/CallThread/src/CallTh
 ## 9. Testing strategy
 
 - **Fixture solution** (`tests/fixtures/SampleShop`) with known structure, so expected answers are known.
-- **Snapshot tests** (Verify library) of the exact text each tool returns. Output shape *is* the product, so changes to it should be visible in diffs.
+- **Snapshot tests** (a small built-in helper; the Verify library now needs a sponsorship licence) of the exact text each tool returns. Output shape *is* the product, so changes to it should be visible in diffs.
 - **Load tests** against a large public solution for timing and memory (target: first answer under ~15s on a 50-project solution, follow-ups under 1s).
 - **Manual check in Claude Code** at the end of each milestone, using MCP Inspector (`npx @modelcontextprotocol/inspector`) for raw calls.
 

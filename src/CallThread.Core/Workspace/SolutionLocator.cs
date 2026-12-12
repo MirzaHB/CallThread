@@ -44,6 +44,9 @@ public static class SolutionLocator
         if (projects.Length == 1)
             return (projects[0], null);
 
+        if (FindSolutionBelow(start, MaxSearchDepth) is { } below)
+            return (below, null);
+
         return projects.Length > 1
             ? (null, $"Found {projects.Length} .csproj files in '{start}' but no solution. Pass --solution <path>.")
             : (null, $"No .sln, .slnx or .csproj found in '{start}' or its parents. Pass --solution <path>.");
@@ -62,7 +65,57 @@ public static class SolutionLocator
         if (FindSolution(dir) is { } sln)
             return sln;
         var projects = SafeEnumerate(dir, "*.csproj");
-        return projects.Length == 1 ? projects[0] : null;
+        if (projects.Length == 1)
+            return projects[0];
+
+        // Repos often keep the solution one or two folders down (src/App.sln).
+        return FindSolutionBelow(dir, MaxSearchDepth);
+    }
+
+    private const int MaxSearchDepth = 2;
+
+    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin", "obj", "node_modules", "packages", "artifacts", "TestResults",
+    };
+
+    /// <summary>Breadth-first search for a solution file, shallowest first, skipping build output and hidden folders.</summary>
+    private static string? FindSolutionBelow(string root, int maxDepth)
+    {
+        var level = new List<string> { root };
+        for (var depth = 1; depth <= maxDepth && level.Count > 0; depth++)
+        {
+            var next = new List<string>();
+            foreach (var dir in level)
+            {
+                string[] children;
+                try
+                {
+                    children = Directory.GetDirectories(dir);
+                }
+                catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+                {
+                    continue;
+                }
+
+                next.AddRange(children.Where(c =>
+                {
+                    var name = System.IO.Path.GetFileName(c);
+                    return !name.StartsWith('.') && !SkippedFolders.Contains(name);
+                }));
+            }
+
+            next.Sort(StringComparer.Ordinal);
+            foreach (var dir in next)
+            {
+                if (FindSolution(dir) is { } sln)
+                    return sln;
+            }
+
+            level = next;
+        }
+
+        return null;
     }
 
     private static string? FindSolution(string dir)

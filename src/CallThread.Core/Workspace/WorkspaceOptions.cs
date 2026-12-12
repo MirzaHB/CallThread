@@ -15,6 +15,12 @@ public sealed class WorkspaceOptions
     /// <summary>How long a query waits for a load that is still running before it reports progress instead.</summary>
     public TimeSpan LoadWaitTimeout { get; set; } = TimeSpan.FromSeconds(45);
 
+    /// <summary>
+    /// Watch the solution folder and apply .cs edits to the loaded snapshot (and re-evaluate
+    /// after project-file changes), so answers stay correct while code is being edited.
+    /// </summary>
+    public bool WatchFiles { get; set; } = true;
+
     /// <summary>Upper bound on the characters a single tool response may contain.</summary>
     public int MaxOutputChars { get; set; } = 6000;
 }

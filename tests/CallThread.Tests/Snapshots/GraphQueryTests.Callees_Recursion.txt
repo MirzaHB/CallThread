@@ -1,0 +1,4 @@
+callees of M:Shop.Domain.Catalog.Category.CountProducts  (depth 3)
+Category.CountProducts  src/Shop.Domain/Catalog/CatalogNode.cs:37
+└─ CatalogNode.CountProducts ⇒ Category ↻, Product  src/Shop.Domain/Catalog/CatalogNode.cs:24
+1 framework/library call hidden; pass includeExternal=true to list.
