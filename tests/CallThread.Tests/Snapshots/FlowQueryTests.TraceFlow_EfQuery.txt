@@ -1,0 +1,3 @@
+EfOrderRepository.FindAsync  src/Shop.Infrastructure/EfOrderRepository.cs:8
+└─ [EF: Order] ShopDbContext.Orders
+depth 4 · 1 node · 2 framework calls hidden (includeExternal=true to list)

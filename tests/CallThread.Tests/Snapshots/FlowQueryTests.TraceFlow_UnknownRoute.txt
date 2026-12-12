@@ -1,0 +1,1 @@
+No endpoint matches 'DELETE /api/nothing/here'. Use the endpoints tool to list routes.

@@ -1,0 +1,1 @@
+class OrderValidator is a type. Pass a method (e.g. OrderValidator.SomeMethod), an endpoint ("POST /api/x") or a message type with handlers.

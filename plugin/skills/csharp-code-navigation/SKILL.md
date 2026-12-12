@@ -1,6 +1,6 @@
 ---
 name: csharp-code-navigation
-description: Use for questions about C#/.NET code structure — where a type or member is defined, who calls or references it, call trees and feature flow, class hierarchies, what implements an interface, a class's members, a file's outline, how projects depend on each other. Prefer the callthread MCP tools over grep and reading whole files.
+description: Use for questions about C#/.NET code structure — where a type or member is defined, who calls or references it, call trees and feature flow (trace_flow, feature_map), class hierarchies, what implements an interface, a class's members, a file's outline, how projects depend on each other. Prefer the callthread MCP tools over grep and reading whole files.
 ---
 
 # Navigating C# code with CallThread
@@ -11,6 +11,8 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 
 | Question | Tool |
 | --- | --- |
+| How does feature X work? What happens on `POST /api/orders`? | `trace_flow` (start here: endpoint, method or message type) |
+| What is feature X made of? (endpoints, handlers, services, entities) | `feature_map Orders`, then `trace_flow` an endpoint it lists |
 | Is the solution loaded? Any load errors? | `workspace_status` |
 | What projects exist and how do they reference each other? | `project_graph` |
 | Where is `X` defined? (partial or fuzzy names are fine) | `find_symbol` |
@@ -35,7 +37,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 - **Read less.** Prefer `describe_symbol` or `file_outline` over opening a file, and `get_source` over reading a whole file when you need one member's body.
 - **Trace interfaces properly.** `find_references` on an implementation also reports calls made through the interface it implements, and `find_implementations` resolves interface members to concrete code. Don't grep for method names to do this.
 - **Trace flows with call trees.** `callees OrdersController.Create depth=3` shows the whole path through services and repositories, resolving interface calls to their implementations (`IOrderService.PlaceAsync ⇒ OrderService`). `callers` does the reverse. Start with depth 2 and go deeper only where needed.
-- **Start web features at the endpoint.** For "how does POST /api/orders work", call `endpoints "POST /api/orders"` to get the handler, then `callees` on it. Use `ef_model` instead of reading DbContext and entity files.
+- **Start feature questions with `trace_flow`.** For "how does POST /api/orders work", call `trace_flow "POST /api/orders"`: one tree from the endpoint through DI-resolved services, MediatR handlers, EF access (`[EF: Order]`) and outgoing HTTP calls. Lines marked "candidates" or "only implementation; no DI registration found" are not confirmed by DI; say so rather than presenting them as fact. For an unfamiliar area, `feature_map <keyword>` first. Use `ef_model` instead of reading DbContext and entity files.
 - **Check edits cheaply.** After editing C# files, call `diagnostics` narrowed with `file=` or `project=` instead of running `dotnet build`.
 - **Respect truncation notes.** When a result says lines were omitted, narrow the query (a `project` filter, a more specific symbol) rather than asking for everything.
 - **Paths** in results are relative to the solution folder and include line numbers (`src/Shop.Api/Program.cs:12`), ready to open with the file tools.

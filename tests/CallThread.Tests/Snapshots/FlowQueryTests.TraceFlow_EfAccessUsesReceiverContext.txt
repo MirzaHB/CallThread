@@ -1,0 +1,4 @@
+EfOrderRepository.AddAsync  src/Shop.Infrastructure/EfOrderRepository.cs:11
+├─ [EF: Order] ShopDbContext.Orders
+└─ [EF save: ShopDbContext] SaveChangesAsync
+depth 4 · 2 nodes · 1 framework call hidden (includeExternal=true to list)

@@ -1,0 +1,5 @@
+OrderPlaced (notification) ⇒ OrderPlacedAuditHandler, OrderPlacedEmailHandler
+├─ OrderPlacedAuditHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:16
+│  └─ IRepository<T>.AddAsync ⇒ InMemoryRepository (DI: Singleton, DependencyInjection.cs:16)  src/Shop.Application/IRepository.cs:15
+└─ OrderPlacedEmailHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:10
+depth 4 · 3 nodes · 1 framework call hidden (includeExternal=true to list)

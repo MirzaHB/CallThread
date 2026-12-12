@@ -1,0 +1,7 @@
+POST /api/orders → OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:13
+└─ IOrderService.PlaceAsync ⇒ OrderService (DI: Scoped, DependencyInjection.cs:14)  src/Shop.Application/OrderService.cs:22
+   ├─ IOrderValidator.Validate ⇒ OrderValidator (DI: Scoped, DependencyInjection.cs:15)  src/Shop.Domain/Orders/IOrderValidator.cs:12
+   └─ IInventoryClient.ReserveAsync ⇒ HttpInventoryClient (DI: Transient, Program.cs:17)  src/Shop.Infrastructure/HttpInventoryClient.cs:7
+      └─ [HTTP out] HttpClient.PostAsync "reserve/{sku}?qty={quantity}"
+depth 4 · 4 nodes · 3 framework calls hidden (includeExternal=true to list)
+… stopped at limit=4 nodes. Lower depth or trace a deeper member.

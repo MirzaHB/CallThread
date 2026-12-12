@@ -1,0 +1,3 @@
+IOrderService.GetAsync ⇒ OrderService (DI: Scoped, DependencyInjection.cs:14)  src/Shop.Application/OrderService.cs:43
+└─ IOrderRepository.FindAsync ⇒ InMemoryOrderRepository (DI: Singleton, Program.cs:16) (+1 other impl not chosen by DI)  src/Shop.Infrastructure/InMemoryOrderRepository.cs:10
+depth 4 · 1 node · 2 framework calls hidden (includeExternal=true to list)

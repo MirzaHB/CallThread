@@ -42,6 +42,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         "For framework wiring use di_registrations (which class an interface resolves to via IServiceCollection, and its lifetime) " +
         "and message_handlers (MediatR-style Send/Publish → handler). " +
         "For web apps, endpoints maps HTTP routes to their handler methods (start feature traces there) and ef_model shows the EF Core entities and relationships. " +
+        "For 'how does feature X work' start with trace_flow (from an endpoint like \"POST /api/orders\", a method or a message type; follows DI, MediatR handlers, EF and HTTP calls in one tree) or feature_map (everything a feature keyword touches). " +
         "Symbols can be passed as simple names (OrderService), qualified names (OrderService.PlaceAsync) or the exact ids " +
         "these tools print (e.g. M:Shop.OrderService.PlaceAsync(Shop.OrderRequest)); reuse printed ids in follow-up calls. " +
         "Use get_source to read just one member's code instead of the whole file. Paths are relative to the solution folder.";

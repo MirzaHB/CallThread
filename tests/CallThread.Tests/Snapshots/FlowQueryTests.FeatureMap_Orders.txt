@@ -1,0 +1,31 @@
+feature 'Orders': 3 endpoints, 3 handlers, 5 services, 3 entities, 6 other types
+Endpoints
+  POST /api/orders                    OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:13
+  GET /api/orders/{id:guid}           OrdersController.Get  src/Shop.Api/Controllers/OrdersController.cs:20
+  POST /api/orders/{id:guid}/reorder  OrdersController.Reorder  src/Shop.Api/Controllers/OrdersController.cs:28 [auth]
+Messages
+  notification OrderPlaced ⇒ OrderPlacedAuditHandler, OrderPlacedEmailHandler  src/Shop.Application/Orders/OrderPlaced.cs:6
+  request PlaceOrderCommand ⇒ PlaceOrderHandler  src/Shop.Application/Orders/PlaceOrderCommand.cs:7
+Services
+  RecurringOrderJob : BackgroundService  [DI Singleton]  src/Shop.Api/RecurringOrderJob.cs:7
+  OrderService : IOrderService  [DI Scoped]  src/Shop.Application/OrderService.cs:16
+  OrderValidator : IOrderValidator  [DI Scoped]  src/Shop.Domain/Orders/IOrderValidator.cs:10
+  EfOrderRepository : IOrderRepository  [not registered in DI]  src/Shop.Infrastructure/EfOrderRepository.cs:6
+  InMemoryOrderRepository : IOrderRepository  [DI Singleton]  src/Shop.Infrastructure/InMemoryOrderRepository.cs:6
+Entities
+  Customer  ShopDbContext.Customers  →* Order  src/Shop.Domain/Orders/Customer.cs:4
+  Order  ShopDbContext.Orders  → Customer, →* OrderLine  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
+  OrderLine  ShopDbContext (owned)  src/Shop.Domain/Orders/Order.cs:16
+Other types
+  enum: OrderStatus
+  interface: IOrderRepository, IOrderService, IOrderValidator
+  record: AuditEntry, OrderRequest
+Connections
+  OrdersController → OrderService (via IOrderService)
+  OrderPlacedAuditHandler → InMemoryRepository (via IRepository)
+  PlaceOrderHandler → OrderService (via IOrderService)
+  RecurringOrderJob → sends PlaceOrderCommand
+  OrderService → OrderValidator (via IOrderValidator), HttpInventoryClient (via IInventoryClient), DiscountPolicy, DiscountPolicies, Order, InMemoryOrderRepository (via IOrderRepository), publishes OrderPlaced
+  EfOrderRepository → [EF: Order], [EF save: ShopDbContext]
+1 test type hidden; pass includeTests=true to list.
+Next: trace_flow "POST /api/orders" for the full call tree.

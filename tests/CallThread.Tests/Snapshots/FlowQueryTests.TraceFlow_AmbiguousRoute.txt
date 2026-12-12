@@ -1,0 +1,4 @@
+'/catalog' matches 3 endpoints. Call again with one of these:
+  GET /api/catalog  CatalogEndpoints.ListCategories
+  DELETE /api/catalog/admin/{name}  lambda in CatalogEndpoints.MapCatalog
+  GET /api/catalog/{name}  lambda → CatalogEndpoints.FindCategory

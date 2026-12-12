@@ -1,0 +1,5 @@
+EfOrderRepository.AddAsync  src/Shop.Infrastructure/EfOrderRepository.cs:11
+├─ DbSet<TEntity>.Add  [external]
+├─ [EF: Order] ShopDbContext.Orders
+└─ [EF save: ShopDbContext] SaveChangesAsync
+depth 4 · 3 nodes

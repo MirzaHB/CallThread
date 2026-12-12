@@ -1,0 +1,9 @@
+feature 'catalog': 3 endpoints, 0 handlers, 0 services, 0 entities, 5 other types
+Endpoints
+  GET /api/catalog                  CatalogEndpoints.ListCategories  src/Shop.Api/Endpoints/CatalogEndpoints.cs:20
+  DELETE /api/catalog/admin/{name}  lambda in CatalogEndpoints.MapCatalog  src/Shop.Api/Endpoints/CatalogEndpoints.cs:15 [auth]
+  GET /api/catalog/{name}           lambda → CatalogEndpoints.FindCategory  src/Shop.Api/Endpoints/CatalogEndpoints.cs:12
+Other types
+  class: CatalogNode, Category, Product
+  interface: ICatalogNode, IEntity
+Next: trace_flow "GET /api/catalog" for the full call tree.

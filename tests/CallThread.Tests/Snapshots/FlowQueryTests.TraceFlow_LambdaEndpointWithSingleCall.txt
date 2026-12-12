@@ -1,0 +1,3 @@
+GET /api/catalog/{name} → lambda → CatalogEndpoints.FindCategory  src/Shop.Api/Endpoints/CatalogEndpoints.cs:12
+└─ (no calls into the solution)
+depth 4 · 0 nodes · 1 framework call hidden (includeExternal=true to list)

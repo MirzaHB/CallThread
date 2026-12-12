@@ -1,0 +1,3 @@
+Category.Depth  src/Shop.Domain/Catalog/CatalogNode.cs:40
+└─ Category.Depth  src/Shop.Domain/Catalog/CatalogNode.cs:40  ↻ recursive
+depth 4 · 1 node

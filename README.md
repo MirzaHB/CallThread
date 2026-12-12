@@ -97,6 +97,8 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `message_handlers` | MediatR-style messaging: each request/notification, the handler(s) that process it, and where it is sent or published |
 | `endpoints` | ASP.NET Core HTTP endpoints (attribute-routed controllers and minimal APIs incl. `MapGroup` prefixes) as `VERB /route  Handler  path:line [auth]`; filter by `POST /api/orders`, a concrete URL, or a fragment |
 | `ef_model` | EF Core model from source: DbContexts, entities, DbSets, keys, tables, owned types and navigations (`Lines →* OrderLine`) |
+| `trace_flow` | What happens when a feature runs, as one call tree from an endpoint (`POST /api/orders`), method or message type: interface calls resolved to the class DI registers, `Send`/`Publish` followed into handlers, EF Core access and outgoing HTTP calls tagged |
+| `feature_map` | One-call orientation for a feature keyword (`Orders`): its endpoints, messages and handlers, DI services, EF entities, other types, and who calls what |
 
 The roadmap (DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
 
