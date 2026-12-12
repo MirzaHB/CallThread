@@ -1,0 +1,5 @@
+IPublisher resolves to:
+  Singleton IMediator  src/Shop.Messaging/MediatR.cs:56
+    registered src/Shop.Api/Program.cs:14 [factory]
+injected into (1 constructor):
+  OrderService  src/Shop.Application/OrderService.cs:20

@@ -1,3 +1,5 @@
+using MediatR;
+using Shop.Application.Orders;
 using Shop.Domain.Orders;
 using Shop.Domain.Pricing;
 
@@ -14,7 +16,8 @@ public interface IOrderService
 public sealed class OrderService(
     IOrderRepository repository,
     IOrderValidator validator,
-    IInventoryClient inventory) : IOrderService
+    IInventoryClient inventory,
+    IPublisher publisher) : IOrderService
 {
     public async Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
     {
@@ -33,6 +36,7 @@ public sealed class OrderService(
         _ = DiscountPolicies.FromCode(order.DiscountCode).Apply(order.Subtotal);
         order.MarkPlaced();
         await repository.AddAsync(order, ct);
+        await publisher.Publish(new OrderPlaced(order.Id, order.CustomerId), ct);
         return order;
     }
 

@@ -1,7 +1,7 @@
 public sealed class OrderService : IOrderService
 id: T:Shop.Application.OrderService
-in Shop.Application · src/Shop.Application/OrderService.cs:14
+in Shop.Application · src/Shop.Application/OrderService.cs:16
 members (3):
-  :14   public OrderService(IOrderRepository repository, IOrderValidator validator, IInventoryClient inventory)  [primary ctor]
-  :19   public Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
-  :39   public Task<Order?> GetAsync(Guid id, CancellationToken ct = default)
+  :16   public OrderService(IOrderRepository repository, IOrderValidator validator, IInventoryClient inventory, IPublisher publisher)  [primary ctor]
+  :22   public Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
+  :43   public Task<Order?> GetAsync(Guid id, CancellationToken ct = default)

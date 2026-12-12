@@ -5,4 +5,4 @@ Shop.Domain (2)
     11   Order.Cancel
 Shop.Tests [test] (1)
   tests/Shop.Tests/OrderServiceTests.cs
-    18   OrderServiceTests.PlaceAsync_StoresOrder
+    25   OrderServiceTests.PlaceAsync_StoresOrder

@@ -1,0 +1,16 @@
+13 registrations in 2 files (Service ⇒ Implementation)
+src/Shop.Api/Program.cs  (Shop.Api)
+  12   Singleton IMediator ⇒ InProcessMediator
+  13   Singleton ISender ⇒ IMediator  [factory]
+  14   Singleton IPublisher ⇒ IMediator  [factory]
+  15   Singleton IOrderRepository ⇒ InMemoryOrderRepository
+  16   Transient IInventoryClient ⇒ HttpInventoryClient  [http-client]
+  17   Singleton IHostedService ⇒ RecurringOrderJob  [hosted]
+src/Shop.Application/DependencyInjection.cs  (Shop.Application)
+  14   Scoped    IOrderService ⇒ OrderService  via AddApplication ← src/Shop.Api/Program.cs:11
+  15   Scoped    IOrderValidator ⇒ OrderValidator  via AddApplication ← src/Shop.Api/Program.cs:11
+  16   Singleton IRepository<> ⇒ InMemoryRepository<>  [try-type]  via AddApplication ← src/Shop.Api/Program.cs:11
+  17   Singleton IClock ⇒ SystemClock  [factory]  via AddApplication ← src/Shop.Api/Program.cs:11
+  24   Transient IRequestHandler<PlaceOrderCommand, Guid> ⇒ PlaceOrderHandler  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
+  25   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedEmailHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
+  26   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedAuditHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11

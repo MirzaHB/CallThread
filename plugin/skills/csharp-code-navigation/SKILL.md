@@ -22,6 +22,8 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Full inheritance picture: base chain, inherited interfaces, derived tree, what a member overrides/implements | `type_hierarchy` |
 | How does execution reach this code? Which endpoints/jobs end up calling it? | `callers` (tree, several levels up) |
 | What does this method do end to end, across services and interfaces? | `callees` (tree, follows single implementations) |
+| Which class actually runs for `IFoo`? What lifetime? Where is it registered? | `di_registrations service=IFoo` (no argument lists all registrations) |
+| Who handles this MediatR request/notification, and where is it sent? | `message_handlers` |
 | Does it compile after my edit? | `diagnostics` (narrow with `file=` or `project=`) |
 
 ## How to use it well

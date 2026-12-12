@@ -1,2 +1,2 @@
 1 match for 'OrderService'
-ctor  M:Shop.Application.OrderService.#ctor(Shop.Domain.Orders.IOrderRepository,Shop.Domain.Orders.IOrderValidator,Shop.Application.IInventoryClient)  src/Shop.Application/OrderService.cs:14
+ctor  M:Shop.Application.OrderService.#ctor(Shop.Domain.Orders.IOrderRepository,Shop.Domain.Orders.IOrderValidator,Shop.Application.IInventoryClient,MediatR.IPublisher)  src/Shop.Application/OrderService.cs:16

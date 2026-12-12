@@ -1,0 +1,8 @@
+6 registrations in 1 file (Service ⇒ Implementation)
+src/Shop.Api/Program.cs  (Shop.Api)
+  12   Singleton IMediator ⇒ InProcessMediator
+  13   Singleton ISender ⇒ IMediator  [factory]
+  14   Singleton IPublisher ⇒ IMediator  [factory]
+  15   Singleton IOrderRepository ⇒ InMemoryOrderRepository
+  16   Transient IInventoryClient ⇒ HttpInventoryClient  [http-client]
+  17   Singleton IHostedService ⇒ RecurringOrderJob  [hosted]

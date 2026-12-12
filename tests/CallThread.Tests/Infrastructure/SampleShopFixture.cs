@@ -20,6 +20,10 @@ public sealed class SampleShopFixture : IAsyncLifetime
 
     public CodeQueries Queries { get; private set; } = null!;
 
+    /// <summary>A view over the loaded solution, for tests that use the indexes directly.</summary>
+    public async Task<CallThread.Core.Symbols.SolutionView> ViewAsync()
+        => new(await Host.GetSolutionAsync(), Host.RootDirectory);
+
     public async ValueTask InitializeAsync()
     {
         await RunAsync("dotnet", "restore SampleShop.slnx --verbosity quiet", SolutionDirectory);

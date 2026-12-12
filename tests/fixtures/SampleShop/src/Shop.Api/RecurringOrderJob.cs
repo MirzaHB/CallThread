@@ -1,4 +1,5 @@
-using Shop.Application;
+using MediatR;
+using Shop.Application.Orders;
 using Shop.Domain.Orders;
 
 namespace Shop.Api;
@@ -8,7 +9,7 @@ public sealed class RecurringOrderJob(IServiceScopeFactory scopes) : BackgroundS
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var scope = scopes.CreateScope();
-        var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
-        await orders.PlaceAsync(new OrderRequest("subscriber-1", [new OrderLine("COFFEE", 1, 12m)], "LOYAL"), stoppingToken);
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        await sender.Send(new PlaceOrderCommand(new OrderRequest("subscriber-1", [new OrderLine("COFFEE", 1, 12m)], "LOYAL")), stoppingToken);
     }
 }

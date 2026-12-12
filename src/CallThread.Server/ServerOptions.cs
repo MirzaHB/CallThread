@@ -39,6 +39,8 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         "where a type or member is defined, who references or calls it, what implements an interface or overrides a member, " +
         "class hierarchies (type_hierarchy), and how a feature flows: callers/callees give multi-level call trees that resolve interface calls to their implementations, " +
         "a type's members and signatures, a file's structure, and how projects depend on each other. " +
+        "For framework wiring use di_registrations (which class an interface resolves to via IServiceCollection, and its lifetime) " +
+        "and message_handlers (MediatR-style Send/Publish → handler). " +
         "Symbols can be passed as simple names (OrderService), qualified names (OrderService.PlaceAsync) or the exact ids " +
         "these tools print (e.g. M:Shop.OrderService.PlaceAsync(Shop.OrderRequest)); reuse printed ids in follow-up calls. " +
         "Use get_source to read just one member's code instead of the whole file. Paths are relative to the solution folder.";

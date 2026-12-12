@@ -1,4 +1,4 @@
-2 errors, 1 warning in 5 projects
+2 errors, 1 warning in 6 projects
 src/Shop.Application/Broken.cs
   5    error CS0103: The name 'missingValue' does not exist in the current context
   9    warning CS0219: The variable 'neverRead' is assigned but its value is never used

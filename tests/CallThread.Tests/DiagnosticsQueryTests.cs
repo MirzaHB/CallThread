@@ -8,7 +8,7 @@ public sealed class DiagnosticsQueryTests(SampleShopFixture fixture)
 
     [Fact]
     public async Task CleanSolution_ErrorsOnly()
-        => Assert.Equal("No errors in 5 projects.", await fixture.Queries.DiagnosticsAsync(severity: "error", ct: _ct));
+        => Assert.Equal("No errors in 6 projects.", await fixture.Queries.DiagnosticsAsync(severity: "error", ct: _ct));
 
     [Fact]
     public async Task CleanSolution_Warnings()
@@ -55,6 +55,6 @@ public sealed class DiagnosticsQueryTests(SampleShopFixture fixture)
         var clean = await TempSampleShop.EventuallyAsync(
             () => shop.Queries.DiagnosticsAsync(severity: "error", ct: _ct),
             o => o.StartsWith("No errors", StringComparison.Ordinal));
-        Assert.Equal("No errors in 5 projects.", clean);
+        Assert.Equal("No errors in 6 projects.", clean);
     }
 }

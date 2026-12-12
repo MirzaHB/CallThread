@@ -1,0 +1,6 @@
+IOrderService resolves to:
+  Scoped    OrderService  src/Shop.Application/OrderService.cs:16
+    registered src/Shop.Application/DependencyInjection.cs:14 via AddApplication ← src/Shop.Api/Program.cs:11
+injected into (2 constructors):
+  OrdersController  src/Shop.Api/Controllers/OrdersController.cs:9
+  PlaceOrderHandler  src/Shop.Application/Orders/PlaceOrderCommand.cs:9

@@ -1,6 +1,6 @@
 callees of M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  (depth 3)
 OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:12
-└─ IOrderService.PlaceAsync ⇒ OrderService  src/Shop.Application/OrderService.cs:19
+└─ IOrderService.PlaceAsync ⇒ OrderService  src/Shop.Application/OrderService.cs:22
    ├─ IOrderValidator.Validate ⇒ OrderValidator  src/Shop.Domain/Orders/IOrderValidator.cs:12
    ├─ IInventoryClient.ReserveAsync ⇒ HttpInventoryClient (+1 in tests)  src/Shop.Infrastructure/HttpInventoryClient.cs:7
    ├─ new Order  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
@@ -12,5 +12,7 @@ OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:12
    ├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:12
    │  └─ OrderLine.Total [get]  src/Shop.Domain/Orders/Order.cs:17
    ├─ Order.MarkPlaced  src/Shop.Domain/Orders/Order.Status.cs:9
-   └─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+   ├─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+   ├─ IPublisher.Publish<TNotification> ⇒ InProcessMediator (+1 in tests)  src/Shop.Messaging/InProcessMediator.cs:18
+   └─ new OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
 11 framework/library calls hidden; pass includeExternal=true to list.

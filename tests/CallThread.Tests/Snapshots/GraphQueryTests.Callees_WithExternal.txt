@@ -1,5 +1,5 @@
 callees of M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  (depth 1, external shown)
-OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:19
+OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:22
 ├─ IOrderValidator.Validate ⇒ OrderValidator  src/Shop.Domain/Orders/IOrderValidator.cs:12
 ├─ new InvalidOperationException  [external]
 ├─ string.Join  [external]
@@ -10,4 +10,6 @@ OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:19
 ├─ DiscountPolicies.FromCode  src/Shop.Domain/Pricing/DiscountPolicy.cs:32
 ├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:12
 ├─ Order.MarkPlaced  src/Shop.Domain/Orders/Order.Status.cs:9
-└─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+├─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+├─ IPublisher.Publish<TNotification> ⇒ InProcessMediator (+1 in tests)  src/Shop.Messaging/InProcessMediator.cs:18
+└─ new OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6

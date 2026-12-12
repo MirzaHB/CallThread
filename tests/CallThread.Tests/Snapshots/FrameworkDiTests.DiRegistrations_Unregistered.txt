@@ -1,0 +1,3 @@
+DiscountPolicy has no IServiceCollection registration in the solution (13 registrations scanned).
+Implementations (unregistered, or registered by convention/assembly scanning): LoyaltyDiscount src/Shop.Domain/Pricing/DiscountPolicy.cs:20, NoDiscount src/Shop.Domain/Pricing/DiscountPolicy.cs:25, PercentageDiscount src/Shop.Domain/Pricing/DiscountPolicy.cs:11
+not taken by any constructor in the solution (may be resolved via IServiceProvider or a method parameter).

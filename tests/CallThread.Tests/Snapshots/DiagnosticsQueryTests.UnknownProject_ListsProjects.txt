@@ -1,1 +1,1 @@
-No project named 'Shop.Web'. Projects: Shop.Api, Shop.Application, Shop.Domain, Shop.Infrastructure, Shop.Tests
+No project named 'Shop.Web'. Projects: Shop.Api, Shop.Application, Shop.Domain, Shop.Infrastructure, Shop.Messaging, Shop.Tests

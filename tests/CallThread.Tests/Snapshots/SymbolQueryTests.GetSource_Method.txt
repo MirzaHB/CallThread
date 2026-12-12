@@ -1,4 +1,4 @@
-// src/Shop.Application/OrderService.cs:19-37
+// src/Shop.Application/OrderService.cs:22-41
 public async Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
 {
     var errors = validator.Validate(request);
@@ -16,5 +16,6 @@ public async Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct =
     _ = DiscountPolicies.FromCode(order.DiscountCode).Apply(order.Subtotal);
     order.MarkPlaced();
     await repository.AddAsync(order, ct);
+    await publisher.Publish(new OrderPlaced(order.Id, order.CustomerId), ct);
     return order;
 }

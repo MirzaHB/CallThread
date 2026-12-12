@@ -1,3 +1,3 @@
 T:Shop.Application.IInventoryClient — 2 implementations
 class    T:Shop.Infrastructure.HttpInventoryClient  src/Shop.Infrastructure/HttpInventoryClient.cs:5
-class    T:Shop.Tests.OrderServiceTests.AlwaysInStock  tests/Shop.Tests/OrderServiceTests.cs:9 [test]
+class    T:Shop.Tests.OrderServiceTests.AlwaysInStock  tests/Shop.Tests/OrderServiceTests.cs:10 [test]

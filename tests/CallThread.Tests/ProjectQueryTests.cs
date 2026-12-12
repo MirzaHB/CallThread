@@ -14,6 +14,6 @@ public sealed class ProjectQueryTests(SampleShopFixture fixture)
     public async Task WorkspaceStatus_ReportsReady()
     {
         var status = await fixture.Queries.WorkspaceStatusAsync(_ct);
-        Assert.Contains("State: ready · 5 projects", status, StringComparison.Ordinal);
+        Assert.Contains("State: ready · 6 projects", status, StringComparison.Ordinal);
     }
 }

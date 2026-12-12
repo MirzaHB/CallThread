@@ -1,0 +1,4 @@
+notification  OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
+  ⇒ OrderPlacedAuditHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:16
+  ⇒ OrderPlacedEmailHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:10
+  published from OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:39

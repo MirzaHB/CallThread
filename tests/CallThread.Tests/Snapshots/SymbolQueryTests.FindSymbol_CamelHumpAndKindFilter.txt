@@ -1,4 +1,4 @@
 3 matches for 'OrdSer'
-class      T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:14
-interface  T:Shop.Application.IOrderService  src/Shop.Application/OrderService.cs:6
-class      T:Shop.Tests.OrderServiceTests  tests/Shop.Tests/OrderServiceTests.cs:7
+class      T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:16
+interface  T:Shop.Application.IOrderService  src/Shop.Application/OrderService.cs:8
+class      T:Shop.Tests.OrderServiceTests  tests/Shop.Tests/OrderServiceTests.cs:8

@@ -4,6 +4,7 @@
     <Project Path="src/Shop.Application/Shop.Application.csproj" />
     <Project Path="src/Shop.Domain/Shop.Domain.csproj" />
     <Project Path="src/Shop.Infrastructure/Shop.Infrastructure.csproj" />
+    <Project Path="src/Shop.Messaging/Shop.Messaging.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Shop.Tests/Shop.Tests.csproj" />

@@ -1,5 +1,5 @@
 public Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
 id: M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)
-in Shop.Application · src/Shop.Application/OrderService.cs:19
+in Shop.Application · src/Shop.Application/OrderService.cs:22
 member of class OrderService
 implements: IOrderService.PlaceAsync

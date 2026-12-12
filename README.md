@@ -93,6 +93,8 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `callers` | Call tree of who calls a method/property, several levels up, including calls through interfaces and base members |
 | `callees` | Call tree of what a method calls, in source order, resolving interface/virtual calls to their implementations |
 | `diagnostics` | Compiler errors and warnings grouped by file (`project`, `file`, `severity=error\|warning\|all`). A cheap compile check after editing, without a full build |
+| `di_registrations` | Dependency injection wiring read from the code: every `IServiceCollection` registration (including inside extension methods like `AddApplication()`, open generics, factories, hosted services, HTTP clients), or for one service, which class it resolves to, its lifetime, and which constructors take it |
+| `message_handlers` | MediatR-style messaging: each request/notification, the handler(s) that process it, and where it is sent or published |
 
 The roadmap (DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
 

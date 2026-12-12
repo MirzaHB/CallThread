@@ -1,4 +1,4 @@
 3 matches for 'OrderService.Place'
-method  M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  src/Shop.Application/OrderService.cs:19
-method  M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  src/Shop.Application/OrderService.cs:9
-method  M:Shop.Tests.OrderServiceTests.PlaceAsync_StoresOrder  tests/Shop.Tests/OrderServiceTests.cs:14
+method  M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  src/Shop.Application/OrderService.cs:22
+method  M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  src/Shop.Application/OrderService.cs:11
+method  M:Shop.Tests.OrderServiceTests.PlaceAsync_StoresOrder  tests/Shop.Tests/OrderServiceTests.cs:21
