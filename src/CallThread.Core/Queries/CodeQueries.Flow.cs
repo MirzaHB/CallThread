@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
+using CallThread.Core.Frameworks.Boundaries;
 using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Queries;
@@ -58,6 +59,7 @@ public sealed partial class CodeQueries
     {
         private FlowContext(SolutionView view, DiIndex di, MessageHandlerIndex messages, EndpointIndex endpoints, EfModelIndex ef, bool includeExternal, int limit)
         {
+            BoundaryContext = new FlowBoundaryContext(view, endpoints, messages, di, () => CreatedAlongPath);
             View = view;
             Di = di;
             Messages = messages;
@@ -80,6 +82,22 @@ public sealed partial class CodeQueries
         public HashSet<string> Expanded { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExternalSeen { get; } = new(StringComparer.Ordinal);
 
+        public FlowBoundaryContext BoundaryContext { get; }
+
+        /// <summary>Cross-boundary resolvers (HTTP, gRPC, bus, events), one per registered boundary.</summary>
+        public IReadOnlyList<IFlowBoundaryResolver> Boundaries { get; private set; } = [];
+
+        /// <summary>Every solution type created with <c>new</c> in the members walked so far, in walk order.</summary>
+        public List<MessageCreation> CreatedAlongPath { get; } = [];
+
+        private HashSet<string> CreatedAlongPathKeys { get; } = new(StringComparer.Ordinal);
+
+        public void RecordAnyCreation(INamedTypeSymbol type, Location location, ISymbol member)
+        {
+            if (CreatedAlongPathKeys.Add(SymbolText.Id(type)))
+                CreatedAlongPath.Add(new MessageCreation(type, location, member));
+        }
+
         /// <summary>Notification objects created (<c>new SomeEvent(...)</c>) in the members walked so far, in walk order.</summary>
         public List<MessageCreation> CreatedNotifications { get; } = [];
 
@@ -98,7 +116,10 @@ public sealed partial class CodeQueries
             var endpoints = EndpointIndex.GetAsync(view, ct);
             var ef = EfModelIndex.GetAsync(view, ct);
             await Task.WhenAll(di, messages, endpoints, ef).ConfigureAwait(false);
-            return new FlowContext(view, di.Result, messages.Result, endpoints.Result, ef.Result, includeExternal, limit);
+            var context = new FlowContext(view, di.Result, messages.Result, endpoints.Result, ef.Result, includeExternal, limit);
+            var resolvers = await Task.WhenAll(FlowBoundaries.All.Select(b => b.CreateAsync(context.BoundaryContext, ct))).ConfigureAwait(false);
+            context.Boundaries = resolvers;
+            return context;
         }
     }
 
@@ -110,6 +131,7 @@ public sealed partial class CodeQueries
         EfSet,
         EfSave,
         Http,
+        Boundary,
     }
 
     /// <summary>One thing a member does that the flow shows: a call, a message dispatch, an EF or HTTP access.</summary>
@@ -117,6 +139,9 @@ public sealed partial class CodeQueries
     {
         /// <summary>The callee as written at the call (constructed with its type arguments), for <see cref="TypeBindings.ForCallee"/>.</summary>
         public ISymbol? Constructed { get; init; }
+
+        /// <summary>For <see cref="FlowStepKind.Boundary"/>: the cross-boundary link.</summary>
+        public FlowLink? Link { get; init; }
     }
 
     /// <summary>A member's identity in one flow walk: its id plus the type arguments it was reached with.</summary>
@@ -155,9 +180,19 @@ public sealed partial class CodeQueries
                 return (null, null, $"No endpoint matches '{start}'. Use the endpoints tool to list routes.", null);
         }
 
-        // 2. A symbol: method/property, or a message type.
+        // 2. An integration event (often declared once per service): every bus handler, matched by name.
+        var bus = await BusIndex.GetAsync(view, ct).ConfigureAwait(false);
+        var busHandlers = bus.HandlersOf(BusName(start)).Where(h => !h.IsTest).ToList();
+        if (busHandlers.Count > 0)
+        {
+            return ($"{BusName(start)} (bus event, matched by name) ⇒ {string.Join(", ", busHandlers.Select(h => h.Display))}", null, null,
+                busHandlers.Select(h => ((ISymbol)h.Handle.OriginalDefinition, h.Display, TypeBindings.Empty)).ToList());
+        }
+
+        // 3. A symbol: method/property, or a message type.
         var (symbol, problem) = await ResolveOneAsync(view, start, ct).ConfigureAwait(false);
         if (symbol is null) return (null, null, problem, null);
+        if (symbol is IEventSymbol raised) return await EventFlowStartAsync(context, raised, ct).ConfigureAwait(false);
 
         if (symbol is INamedTypeSymbol type)
         {
@@ -234,6 +269,9 @@ public sealed partial class CodeQueries
                 case FlowStepKind.Dispatch:
                     await AddDispatchAsync(context, parent, step, remaining, path, bindings, ct).ConfigureAwait(false);
                     continue;
+                case FlowStepKind.Boundary:
+                    await AddBoundaryAsync(context, parent, step.Link!, remaining, path, ct).ConfigureAwait(false);
+                    continue;
             }
 
             var callee = step.Symbol;
@@ -290,6 +328,38 @@ public sealed partial class CodeQueries
         }
 
         await AddFlowAsync(context, node, follow, remaining - 1, [.. path, followId!], ct, bindings).ConfigureAwait(false);
+    }
+
+    /// <summary>A cross-boundary link: one target is followed inline, several each get a child.</summary>
+    private static async Task AddBoundaryAsync(
+        FlowContext context, TreeNode parent, FlowLink link, int remaining, List<string> path, CancellationToken ct)
+    {
+        context.Nodes++;
+        switch (link.Targets.Count)
+        {
+            case 0:
+                parent.Add(link.Text);
+                return;
+            case 1:
+            {
+                var t = link.Targets[0];
+                await AddFollowAsync(context, parent, $"{link.Text} ⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, ct).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        var node = parent.Add(link.Text);
+        foreach (var t in link.Targets)
+        {
+            if (context.Nodes >= context.Limit)
+            {
+                context.Truncated = true;
+                return;
+            }
+
+            context.Nodes++;
+            await AddFollowAsync(context, node, $"⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, ct).ConfigureAwait(false);
+        }
     }
 
     private static async Task AddDispatchAsync(
@@ -469,6 +539,7 @@ public sealed partial class CodeQueries
                     FlowStepKind.Dispatch => "dispatch:" + SymbolText.Id(step.Type!),
                     FlowStepKind.EfSet => "ef:" + SymbolText.Id(step.Type!),
                     FlowStepKind.EfSave => "efsave:" + (step.Type is null ? "" : SymbolText.Id(step.Type)),
+                    FlowStepKind.Boundary => "boundary:" + step.Link!.Key,
                     _ => SymbolText.Id(step.Symbol),
                 };
                 if (step.Kind is FlowStepKind.Call or FlowStepKind.Getter && key == selfId && step.Symbol is not IMethodSymbol) continue;
@@ -480,6 +551,12 @@ public sealed partial class CodeQueries
 
         FlowStep? Classify(SyntaxNode node, SemanticModel model)
         {
+            foreach (var boundary in context.Boundaries)
+            {
+                if (boundary.Classify(node, model, member, ct) is { } link)
+                    return new FlowStep(FlowStepKind.Boundary, member) { Link = link };
+            }
+
             switch (node)
             {
                 case InvocationExpressionSyntax invocation:
@@ -516,8 +593,13 @@ public sealed partial class CodeQueries
                 {
                     // Domain events and other notifications created here may be published later through a
                     // base-typed argument (Publish(INotification)); remember them for that dispatch.
-                    if (model.GetTypeInfo(creation, ct).Type is INamedTypeSymbol created && MessageHandlerIndex.IsNotification(created))
-                        context.RecordCreation(created, creation.GetLocation(), member);
+                    if (model.GetTypeInfo(creation, ct).Type is INamedTypeSymbol created)
+                    {
+                        if (MessageHandlerIndex.IsNotification(created))
+                            context.RecordCreation(created, creation.GetLocation(), member);
+                        if (created.Locations.Any(l => l.IsInSource))
+                            context.RecordAnyCreation(created, creation.GetLocation(), member);
+                    }
 
                     // Only constructors with real code; `new Order { ... }` is data, not flow.
                     if (ResolveSymbol(model.GetSymbolInfo(creation, ct)) is IMethodSymbol ctor && HasExplicitBody(ctor))

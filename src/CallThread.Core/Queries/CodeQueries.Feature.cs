@@ -196,6 +196,9 @@ public sealed partial class CodeQueries
                         case FlowStepKind.Http:
                             AddTarget("[HTTP out]");
                             break;
+                        case FlowStepKind.Boundary:
+                            AddTarget(step.Link!.Summary ?? step.Link.Text);
+                            break;
                         default:
                         {
                             var callee = step.Symbol;

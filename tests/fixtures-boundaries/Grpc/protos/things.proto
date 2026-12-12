@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+option csharp_namespace = "Fixture.Things.Grpc";
+
+package things;
+
+service Things {
+  rpc GetThing (GetThingRequest) returns (ThingReply);
+  rpc WatchThings (GetThingRequest) returns (stream ThingReply);
+  rpc Ping (GetThingRequest) returns (ThingReply);
+}
+
+message GetThingRequest {
+  string id = 1;
+}
+
+message ThingReply {
+  string id = 1;
+  string name = 2;
+}

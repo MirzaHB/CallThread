@@ -1,3 +1,3 @@
 HttpInventoryClient.ReserveAsync  src/Shop.Infrastructure/HttpInventoryClient.cs:7
-└─ [HTTP out] HttpClient.PostAsync "reserve/{sku}?qty={quantity}"
+└─ [HTTP out] POST /reserve/{sku}?qty={quantity}
 depth 4 · 1 node

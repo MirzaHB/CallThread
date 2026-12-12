@@ -54,7 +54,7 @@ public sealed class PlatformHealthTests
             var queries = await LoadAsync(dir);
             var status = await queries.WorkspaceStatusAsync(_ct);
             Assert.Contains("Core: not restored (no obj/project.assets.json)", status, StringComparison.Ordinal);
-            Assert.Contains("Desktop: Windows-only project; not restored; Windows-only project; restore with `dotnet restore -p:EnableWindowsTargeting=true`", status, StringComparison.Ordinal);
+            Assert.Contains("Desktop: Windows-only project; not restored; restore with `dotnet restore -p:EnableWindowsTargeting=true`", status, StringComparison.Ordinal);
             Assert.Contains("Mobile: needs the android workload", status, StringComparison.Ordinal);
 
             var refs = await queries.FindReferencesAsync("Greeter.Hello", ct: _ct);

@@ -73,7 +73,7 @@ public static partial class ProjectHealth
     public static string Advice(ProjectProblem problem) => problem.Kind switch
     {
         ProjectProblemKind.NotRestored => "run `dotnet restore`",
-        ProjectProblemKind.WindowsOnly => "Windows-only project; restore with `dotnet restore -p:EnableWindowsTargeting=true`",
+        ProjectProblemKind.WindowsOnly => "restore with `dotnet restore -p:EnableWindowsTargeting=true`",
         ProjectProblemKind.MissingWorkload => "restore can't fix it until the workload is installed (`dotnet workload restore`)",
         _ => "",
     };

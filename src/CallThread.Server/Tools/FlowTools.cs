@@ -9,9 +9,9 @@ public sealed class FlowTools(CodeQueries queries)
 {
     [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "trace_flow", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("How does feature/endpoint X work? Best first call: one call tree from an endpoint, method or message, resolving DI, Send/Publish handlers, EF and outgoing HTTP. Use instead of reading files one by one.")]
+    [Description("How does feature/endpoint X work? Best first call: one call tree from an endpoint, method or message, resolving DI, Send/Publish handlers, C# event subscribers, SignalR client/hub calls, EF and outgoing HTTP. Use instead of reading files one by one.")]
     public Task<string> TraceFlow(
-        [Description("Endpoint ('POST /api/orders' or a URL), method, or message type.")] string start,
+        [Description("Endpoint ('POST /api/orders' or a URL), method, event, or message type.")] string start,
         int depth = 4,
         [Description("Also show framework/library calls.")] bool includeExternal = false,
         int limit = 80,

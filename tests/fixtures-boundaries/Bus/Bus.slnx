@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EventBus/EventBus.csproj" />
+    <Project Path="src/Ordering/Ordering.csproj" />
+    <Project Path="src/Catalog/Catalog.csproj" />
+    <Project Path="src/Webhooks/Webhooks.csproj" />
+  </Folder>
+</Solution>

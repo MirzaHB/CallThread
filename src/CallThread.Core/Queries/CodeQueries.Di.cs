@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
+using CallThread.Core.Frameworks.Boundaries;
 using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Queries;
@@ -123,10 +124,19 @@ public sealed partial class CodeQueries
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         var index = await MessageHandlerIndex.GetAsync(view, ct).ConfigureAwait(false);
+        var bus = await BusIndex.GetAsync(view, ct).ConfigureAwait(false);
 
         List<MessageRow> rows;
         if (!string.IsNullOrWhiteSpace(message))
         {
+            // Integration events are matched by name: several projects declare their own copy of the type.
+            if (BusEventsFor(bus, message) is { Count: > 0 } busEvents)
+            {
+                var b = new Output(Budget);
+                RenderBus(b, view, bus, busEvents, forOneMessage: busEvents.Count == 1, limit);
+                return b.Render("Pass message=<event> for one event.");
+            }
+
             var (symbol, problem) = await ResolveOneAsync(view, message, ct).ConfigureAwait(false);
             if (symbol is null) return problem!;
             if (symbol is not INamedTypeSymbol type)
@@ -141,6 +151,13 @@ public sealed partial class CodeQueries
             rows = FrameworkRows.FromIndex(view, index);
         }
 
-        return FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: message is not null, limit, Budget);
+        var busNames = message is null ? bus.EventNames : [];
+        if (busNames.Count == 0)
+            return FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: message is not null, limit, Budget);
+
+        var mediatr = rows.Count == 0 ? "" : FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: false, limit, Budget / 2) + "\n";
+        var o = new Output(rows.Count == 0 ? Budget : Budget / 2);
+        RenderBus(o, view, bus, busNames, forOneMessage: false, limit);
+        return mediatr + o.Render("Pass message=<event> for one event.");
     }, reader => reader.MessageHandlersAsync(message, limit, Budget, ct));
 }

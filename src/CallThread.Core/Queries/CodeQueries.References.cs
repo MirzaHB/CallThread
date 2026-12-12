@@ -93,6 +93,11 @@ public sealed partial class CodeQueries
         }
 
         o.Line($"{targetId} — {Output.Plural(all.Count, "ref")} in {Output.Plural(fileCount, "file")}");
+        if (target is IEventSymbol raisedEvent)
+        {
+            foreach (var line in await EventSubscriberLinesAsync(view, raisedEvent, ct).ConfigureAwait(false)) o.Line(line);
+            o.Line("All references:");
+        }
 
         // Render each project's block first, then decide how much fits.
         var blocks = new List<(string Name, bool IsTest, int Count, int Files, List<string> Lines)>();

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Radar.Core/Radar.Core.csproj" />
+    <Project Path="src/Radar.Server/Radar.Server.csproj" />
+    <Project Path="src/Radar.Client/Radar.Client.csproj" />
+  </Folder>
+</Solution>
