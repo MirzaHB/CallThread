@@ -1,0 +1,62 @@
+POST /api/orders → OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:13
+└─ IOrderService.PlaceAsync ⇒ OrderService (DI: Scoped, DependencyInjection.cs:14)  src/Shop.Application/OrderService.cs:22
+   ├─ IOrderValidator.Validate ⇒ OrderValidator (DI: Scoped, DependencyInjection.cs:15)  src/Shop.Domain/Orders/IOrderValidator.cs:12
+   ├─ IInventoryClient.ReserveAsync ⇒ HttpInventoryClient (DI: Transient, Program.cs:17)  src/Shop.Infrastructure/HttpInventoryClient.cs:7
+   ├─ DiscountPolicy.Apply ⇒ candidates: NoDiscount, PercentageDiscount (no DI registration found)  src/Shop.Domain/Pricing/DiscountPolicy.cs:6
+   ├─ DiscountPolicies.FromCode  src/Shop.Domain/Pricing/DiscountPolicy.cs:32
+   ├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:13
+   ├─ Order.MarkPlaced  src/Shop.Domain/Orders/Order.Status.cs:9
+   ├─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository (DI: Singleton, Program.cs:16) (+1 other impl not chosen by DI)  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+   └─ IPublisher.Publish(OrderPlaced) ⇒ OrderPlacedAuditHandler, OrderPlacedEmailHandler
+      ├─ OrderPlacedAuditHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:16
+      └─ OrderPlacedEmailHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:10
+depth 2 · 11 nodes · 3 framework calls hidden (includeExternal=true to list)
+
+── code of the route (10 members, up to 40 lines) ──
+// src/Shop.Api/Controllers/OrdersController.cs:12-17
+[HttpPost]
+public async Task<IActionResult> Create(OrderRequest request, CancellationToken ct)
+{
+    var order = await orders.PlaceAsync(request, ct);
+    return CreatedAtAction(nameof(Get), new { id = order.Id }, order);
+}
+// src/Shop.Application/OrderService.cs:22-41
+public async Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
+{
+    var errors = validator.Validate(request);
+    if (errors.Count > 0)
+        throw new InvalidOperationException(string.Join(" ", errors));
+
+    foreach (var line in request.Lines)
+    {
+        if (!await inventory.ReserveAsync(line.Sku, line.Quantity, ct))
+            throw new InvalidOperationException($"Out of stock: {line.Sku}");
+    }
+
+    var order = new Order { CustomerId = request.CustomerId, DiscountCode = request.DiscountCode };
+    order.Lines.AddRange(request.Lines);
+    _ = DiscountPolicies.FromCode(order.DiscountCode).Apply(order.Subtotal);
+    order.MarkPlaced();
+    await repository.AddAsync(order, ct);
+    await publisher.Publish(new OrderPlaced(order.Id, order.CustomerId), ct);
+    return order;
+}
+// src/Shop.Domain/Orders/IOrderValidator.cs:12-18
+public IReadOnlyList<string> Validate(OrderRequest request)
+{
+    var errors = new List<string>();
+    if (string.IsNullOrWhiteSpace(request.CustomerId)) errors.Add("CustomerId is required.");
+    if (request.Lines.Count == 0) errors.Add("At least one line is required.");
+    return errors;
+}
+// src/Shop.Infrastructure/HttpInventoryClient.cs:7-11
+public async Task<bool> ReserveAsync(string sku, int quantity, CancellationToken ct = default)
+{
+    using var response = await http.PostAsync($"reserve/{sku}?qty={quantity}", null, ct);
+    return response.IsSuccessStatusCode;
+}
+// src/Shop.Domain/Pricing/DiscountPolicy.cs:32-38
+public static DiscountPolicy FromCode(string? code) => code switch
+{
+… 5 more lines not shown (maxLines=40; raise it, or get_source on a single member).
+… 5 members not shown (maxBodyLines=40): Order.Subtotal, Order.MarkPlaced, InMemoryOrderRepository.AddAsync, OrderPlacedAuditHandler.Handle, OrderPlacedEmailHandler.Handle. Read them with get_source.

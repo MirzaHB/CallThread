@@ -15,13 +15,15 @@ public sealed partial class CodeQueries
     /// and annotating EF Core and outgoing HTTP calls.
     /// </summary>
     public Task<string> TraceFlowAsync(
-        string start, int depth = 4, bool includeExternal = false, int limit = 80, CancellationToken ct = default) => Guard(async () =>
+        string start, int depth = 4, bool includeExternal = false, int limit = 80, bool bodies = false, int maxBodyLines = 200,
+        CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         depth = Math.Clamp(depth, 1, 8);
         var context = await FlowContext.CreateAsync(view, includeExternal, Math.Max(1, limit), ct).ConfigureAwait(false);
 
-        var o = new Output(Budget);
+        maxBodyLines = Math.Clamp(maxBodyLines, 10, 2000);
+        var o = new Output(bodies ? Budget + (maxBodyLines * 120) : Budget);
         var (root, rootMember, problem, branches) = await ResolveFlowStartAsync(context, start, ct).ConfigureAwait(false);
         if (problem is not null) return problem;
 
@@ -48,9 +50,13 @@ public sealed partial class CodeQueries
         var footer = $"depth {depth} · {Output.Plural(context.Nodes, "node")}";
         if (context.HiddenExternal > 0)
             footer += $" · {Output.Plural(context.HiddenExternal, "framework call")} hidden (includeExternal=true to list)";
+        if (context.HiddenGenerated > 0)
+            footer += $" · {Output.Plural(context.HiddenGenerated, "generated-code call")} hidden";
         o.Line(footer);
         if (context.Truncated)
             o.Line($"… stopped at limit={context.Limit} nodes. Lower depth or trace a deeper member.");
+        if (bodies)
+            await WriteRouteBodiesAsync(view, o, context.Walked, maxBodyLines, ct).ConfigureAwait(false);
         return o.Render("Lower depth or trace a deeper member.");
     });
 
@@ -78,6 +84,19 @@ public sealed partial class CodeQueries
         public int Limit { get; }
         public int Nodes { get; set; }
         public int HiddenExternal { get; set; }
+
+        /// <summary>Distinct callees hidden because their only source is generated (protobuf messages, etc.).</summary>
+        public int HiddenGenerated { get; set; }
+
+        /// <summary>Members on the route (walked or reached as leaves), in tree order, root first, for <c>bodies=true</c>.</summary>
+        public List<ISymbol> Walked { get; } = [];
+
+        private HashSet<string> WalkedKeys { get; } = new(StringComparer.Ordinal);
+
+        public void RecordWalked(ISymbol member)
+        {
+            if (WalkedKeys.Add(SymbolText.Id(member.OriginalDefinition))) Walked.Add(member.OriginalDefinition);
+        }
         public bool Truncated { get; set; }
         public HashSet<string> Expanded { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExternalSeen { get; } = new(StringComparer.Ordinal);
@@ -210,11 +229,14 @@ public sealed partial class CodeQueries
                     null, null, handlers.Select(h => ((ISymbol)h.Handler.Handle.OriginalDefinition, h.Handler.Display, h.Bindings)).ToList());
             }
 
-            return (null, null, $"{SymbolText.Kind(type)} {type.Name} is a type. Pass a method (e.g. {type.Name}.SomeMethod), an endpoint (\"POST /api/x\") or a message type with handlers.", null);
+            if (HostedServiceEntry(type) is { } entry)
+                return ($"{type.Name} (hosted service) → {SymbolText.MemberName(entry)}  {view.Format(entry)}", (entry.OriginalDefinition, TypeBindings.Empty), null, null);
+
+            return (null, null, $"{SymbolText.Kind(type)} {type.Name} is a type. Pass a method (e.g. {type.Name}.SomeMethod), an endpoint (\"POST /api/x\"), a message or event type with handlers, or a hosted service.", null);
         }
 
         if (!IsCallable(symbol))
-            return (null, null, $"{SymbolText.MemberName(symbol)} is a {SymbolText.Kind(symbol)}. trace_flow starts from an endpoint, a method or a message type.", null);
+            return (null, null, $"{SymbolText.MemberName(symbol)} is a {SymbolText.Kind(symbol)}. trace_flow starts from an endpoint, a method, a message or event, or a hosted service.", null);
 
         var member = NormalizeCallable(symbol);
         var routes = member is IMethodSymbol m ? context.Endpoints.ForHandler(m) : [];
@@ -231,6 +253,59 @@ public sealed partial class CodeQueries
         return ($"{SymbolText.MemberName(member)}  {view.Format(member)}{routeText}", (member, TypeBindings.Empty), null, null);
     }
 
+    /// <summary>
+    /// The method a hosted service runs: <c>ExecuteAsync</c> for a <c>BackgroundService</c>, else
+    /// <c>StartAsync</c> of an <c>IHostedService</c>; declared in the type or a base class with source.
+    /// </summary>
+    private static IMethodSymbol? HostedServiceEntry(INamedTypeSymbol type)
+    {
+        if (!type.AllInterfaces.Any(i => i.Name == "IHostedService" && i.ContainingNamespace?.ToDisplayString() == "Microsoft.Extensions.Hosting"))
+            return null;
+        foreach (var name in new[] { "ExecuteAsync", "StartAsync" })
+        {
+            for (var t = type; t is not null; t = t.BaseType)
+            {
+                var method = t.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(m => HasBody(m));
+                if (method is not null) return method;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>True when every source location of the symbol is in a generated file.</summary>
+    private static bool IsGeneratedOnly(ISymbol symbol)
+    {
+        var source = symbol.Locations.Where(l => l.IsInSource).ToList();
+        return source.Count > 0 && source.All(SolutionView.IsGenerated);
+    }
+
+    /// <summary>
+    /// For <c>bodies=true</c>: the source of the walked members (root first, tree order), skipping
+    /// generated code, within a shared line budget.
+    /// </summary>
+    private static async Task WriteRouteBodiesAsync(SolutionView view, Output o, IReadOnlyList<ISymbol> walked, int maxLines, CancellationToken ct)
+    {
+        var members = walked.Where(m => m.DeclaringSyntaxReferences.Length > 0 && !IsGeneratedOnly(m)).ToList();
+        if (members.Count == 0) return;
+        o.Line();
+        o.Line($"── code of the route ({Output.Plural(members.Count, "member")}, up to {maxLines} lines) ──");
+        var remaining = maxLines;
+        var shown = 0;
+        foreach (var member in members)
+        {
+            if (remaining <= 0) break;
+            remaining = await WriteSourceAsync(view, o, member, remaining, maxLines, ct).ConfigureAwait(false);
+            shown++;
+        }
+
+        if (shown < members.Count)
+        {
+            var left = members.Skip(shown).Select(SymbolText.MemberName).ToList();
+            o.Line($"… {Output.Plural(left.Count, "member")} not shown (maxBodyLines={maxLines}): {string.Join(", ", left.Take(12))}{(left.Count > 12 ? ", …" : "")}. Read them with get_source.");
+        }
+    }
+
     private static bool LooksLikeRoute(string s)
     {
         var first = s.Split(' ', 2)[0].ToUpperInvariant();
@@ -244,6 +319,7 @@ public sealed partial class CodeQueries
         FlowContext context, TreeNode parent, ISymbol member, int remaining, List<string> path, CancellationToken ct, TypeBindings? bindings = null)
     {
         bindings ??= TypeBindings.Empty;
+        context.RecordWalked(member);
         foreach (var step in await CollectFlowStepsAsync(context, member, ct).ConfigureAwait(false))
         {
             if (context.Nodes >= context.Limit)
@@ -289,6 +365,20 @@ public sealed partial class CodeQueries
                 continue;
             }
 
+            // Code that exists only in generated files (protobuf messages, gRPC stubs) is noise in a flow.
+            if (IsGeneratedOnly(callee))
+            {
+                if (!context.IncludeExternal)
+                {
+                    if (context.ExternalSeen.Add(SymbolText.Id(callee))) context.HiddenGenerated++;
+                    continue;
+                }
+
+                context.Nodes++;
+                parent.Add($"{CalleeName(callee)}  [generated]");
+                continue;
+            }
+
             context.Nodes++;
             var name = CalleeName(callee) + (step.Kind == FlowStepKind.Getter ? " [get]" : "");
             ISymbol? follow = HasBody(callee) ? callee : null;
@@ -320,7 +410,9 @@ public sealed partial class CodeQueries
         }
 
         var node = parent.Add(text);
-        if (follow is null || remaining <= 1) return;
+        if (follow is null) return;
+        context.RecordWalked(follow);
+        if (remaining <= 1) return;
         if (!context.Expanded.Add(followId!))
         {
             node.Text += "  (see above)";

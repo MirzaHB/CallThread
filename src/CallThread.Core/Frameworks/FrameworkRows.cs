@@ -251,4 +251,31 @@ public static class FrameworkRows
             o.Line($"… {messages.Count - limit} more messages not listed (limit={limit}).");
         return o.Render("Pass message=<type> for one message.");
     }
+
+    /// <summary>
+    /// One line per message (handlers by name, number of send/publish sites), for listings where the
+    /// full form would not fit the budget.
+    /// </summary>
+    public static string RenderMessagesCompact(IReadOnlyList<MessageRow> messages, int handlerCount, int limit, int budget)
+    {
+        var o = new Output(budget);
+        o.Line($"{Output.Plural(messages.Count, "message")}, {Output.Plural(handlerCount, "handler")} (compact; message=<type> for locations and send sites)");
+        foreach (var m in messages.Take(limit))
+        {
+            var head = $"{m.Kind}  {m.Display}" + (m.Response is null ? "" : $" → {m.Response}");
+            var production = m.Handlers.Where(h => !h.IsTest).Select(h => h.Display).ToList();
+            var handlers = production.Count switch
+            {
+                0 => "⚠ no handler",
+                <= 3 => string.Join(", ", production),
+                _ => $"{production.Count} handlers",
+            };
+            var sites = m.Dispatches.Count == 0 ? "never sent/published" : Output.Plural(m.Dispatches.Count, "send/publish site");
+            o.Line($"  {head}  ⇒ {handlers} · {sites}");
+        }
+
+        if (messages.Count > limit)
+            o.Line($"  … {messages.Count - limit} more messages not listed (limit={limit}).");
+        return o.Render("Pass message=<type> for one message.");
+    }
 }

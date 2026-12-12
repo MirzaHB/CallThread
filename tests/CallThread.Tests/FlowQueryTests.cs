@@ -67,6 +67,18 @@ public sealed class FlowQueryTests(SampleShopFixture fixture)
         => Snapshot.Match(await fixture.Queries.TraceFlowAsync("OrderValidator", ct: _ct));
 
     [Fact]
+    public async Task TraceFlow_FromHostedServiceType()
+    {
+        var text = await fixture.Queries.TraceFlowAsync("RecurringOrderJob", depth: 3, ct: _ct);
+        Assert.StartsWith("RecurringOrderJob (hosted service) → RecurringOrderJob.ExecuteAsync", text, StringComparison.Ordinal);
+        Assert.Contains("PlaceOrderHandler.Handle", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_WithBodies()
+        => Snapshot.Match(await fixture.Queries.TraceFlowAsync("POST /api/orders", depth: 2, bodies: true, maxBodyLines: 40, ct: _ct));
+
+    [Fact]
     public async Task TraceFlow_UnknownRoute()
         => Snapshot.Match(await fixture.Queries.TraceFlowAsync("DELETE /api/nothing/here", ct: _ct));
 

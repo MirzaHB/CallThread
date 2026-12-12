@@ -24,6 +24,40 @@ fixture it takes about seven.
 Every answer was complete on both sides. The baseline is an idealised expert (see the README), so savings for a
 real agent should be larger.
 
+## After the field-test fixes (2026-12-12, `dab1e8e`)
+
+Three cross-service eShop questions were added (25 questions in all). They cover the boundaries the field test
+found trace_flow could not cross. All 25 answers are complete on both sides.
+
+| Corpus | CallThread | grep + read | Saved |
+| --- | ---: | ---: | ---: |
+| SampleShop | 1,324 tokens · 8 calls | 6,933 tokens · 31 calls | 81% |
+| eShop (11 questions) | 8,486 tokens · 15 calls | 33,622 tokens · 58 calls | 75% |
+| nopCommerce | 6,168 tokens · 7 calls | 36,294 tokens · 33 calls | 83% |
+| **All 25** | **15,978 · 30 calls** | **76,849 · 122 calls** | **79%** |
+
+That is about 1.2 calls per question with CallThread and 4.9 with grep and read, the same as before.
+
+- **Checkout, WebApp to order** (`es-flow-checkout-cross-service`): 1,676 vs 4,006 tokens, 1 vs 11 calls.
+  - One `trace_flow` from `BasketState.CheckoutAsync` now follows the HTTP call into `OrdersApi.CreateOrderAsync`.
+    It continues to `CreateOrderCommandHandler`, and follows the gRPC calls into Basket.API.
+  - Before the fixes it stopped at `[HTTP out] HttpClient.SendAsync`.
+  - Generated protobuf code is now hidden from traces, so one call covers the whole route, `DeleteBasketAsync` included.
+- **Integration-event handlers** (`es-bus-paid-handlers`): 295 vs 866 tokens, 1 call each.
+  - This is a control case: one grep on the event name finds everything because eShop names files after types.
+- **gRPC GetBasket** (`es-grpc-getbasket`): 644 vs 682 tokens, 1 vs 4 calls.
+  - Tokens are about even, and CallThread saves the calls.
+- **Overall saving fell from 81% to 79%.** That comes from adding the new questions, not from a regression: the
+  existing questions moved by less than 1%.
+- **Session overhead** went up to about 3.3k tokens. Six core tools now load upfront (`anthropic/alwaysLoad`), and
+  their descriptions grew.
+
+**Caveat.** The baseline here is an idealised, scripted emulation of grep and read, not a live model. In real
+Claude Code sessions the field test (T1 to T4) measured ties and one loss in total tokens. In those sessions the
+cost was driven by the number of requests and by ToolSearch round trips, which this harness does not model.
+Treat these percentages as an upper bound on what the tool can save per question, not as the expected saving
+per session. The field-test sessions need re-running locally to measure the fixes.
+
 ## Where it wins, and where it doesn't
 
 **Big wins (80 to 96%)** come from questions where grep finds candidates and the agent has to read code to

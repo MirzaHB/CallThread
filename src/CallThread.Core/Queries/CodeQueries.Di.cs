@@ -155,9 +155,15 @@ public sealed partial class CodeQueries
         if (busNames.Count == 0)
             return FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: message is not null, limit, Budget);
 
-        var mediatr = rows.Count == 0 ? "" : FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: false, limit, Budget / 2) + "\n";
+        // Bus events go first, one compact line each, so neither section is cut mid-list on a big solution.
         var o = new Output(rows.Count == 0 ? Budget : Budget / 2);
-        RenderBus(o, view, bus, busNames, forOneMessage: false, limit);
-        return mediatr + o.Render("Pass message=<event> for one event.");
+        RenderBusCompact(o, view, bus, busNames, limit);
+        var busText = o.Render("Pass message=<event> for one event.");
+        if (rows.Count == 0) return busText;
+        var room = Math.Max(Budget / 2, Budget - busText.Length - 1);
+        var mediatr = FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: false, limit, room);
+        if (mediatr.Contains("omitted (output budget)", StringComparison.Ordinal))
+            mediatr = FrameworkRows.RenderMessagesCompact(rows, index.Handlers.Count, limit, room);
+        return mediatr.TrimEnd('\n') + "\n" + busText;
     }, reader => reader.MessageHandlersAsync(message, limit, Budget, ct));
 }

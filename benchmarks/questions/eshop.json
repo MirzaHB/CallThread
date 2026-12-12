@@ -164,6 +164,64 @@
         {"tool": "Read", "args": {"file_path": "src/IntegrationEventLogEF/IntegrationEventLogEF.csproj"}}
       ],
       "notes": "project_graph answers for the whole solution at once (useful later, but more than this question needs)."
+    },
+    {
+      "id": "es-flow-checkout-cross-service",
+      "category": "flow",
+      "question": "What happens when a user checks out their basket? Trace it from the WebApp to the order being created.",
+      "truth": {
+        "facts": ["CheckoutAsync", "OrderingService", "CreateOrderAsync", "CreateOrderCommandHandler", "DeleteBasket", {"label": "POST /api/orders", "roslyn": "POST /api/orders", "baseline": "MapPost(\"/\", CreateOrderAsync)"}]
+      },
+      "roslyn": [
+        {"tool": "trace_flow", "args": {"start": "BasketState.CheckoutAsync", "depth": 5}}
+      ],
+      "baseline": [
+        {"tool": "Grep", "args": {"pattern": "Task CheckoutAsync\\(", "type": "cs", "output_mode": "content", "-n": true}, "phase": "locate"},
+        {"tool": "Read", "args": {"file_path": "src/WebApp/Services/BasketState.cs", "offset": 75, "limit": 40}},
+        {"tool": "Read", "args": {"file_path": "src/WebApp/Services/OrderingService.cs"}},
+        {"tool": "Grep", "args": {"pattern": "MapGroup\\(\"api/orders\"\\)", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Apis/OrdersApi.cs", "offset": 1, "limit": 30}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Apis/OrdersApi.cs", "offset": 115, "limit": 40}},
+        {"tool": "Grep", "args": {"pattern": "class CreateOrderCommandHandler", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/WebApp/Services/BasketService.cs"}},
+        {"tool": "Grep", "args": {"pattern": "override .*DeleteBasket\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Basket.API/Grpc/BasketService.cs", "offset": 55, "limit": 20}}
+      ],
+      "notes": "Crosses two process boundaries: an HTTP call (OrderingService posts to the \"/api/Orders/\" field URL, served by Ordering.API's MapGroup(\"api/orders\").MapPost(\"/\")) and a gRPC call (basketClient.DeleteBasketAsync, served by Basket.API's BasketService.DeleteBasket). Before the field-test fixes trace_flow stopped at [HTTP out] HttpClient.SendAsync and at the generated gRPC client, and needed a second trace from POST /api/orders. One trace now crosses both boundaries, with generated protobuf code hidden. The baseline knows every file to open and skips the IdentifiedCommand wrapper."
+    },
+    {
+      "id": "es-bus-paid-handlers",
+      "category": "flow",
+      "question": "Who handles OrderStatusChangedToPaidIntegrationEvent, and where is it published?",
+      "truth": {
+        "facts": ["Catalog.API", "WebApp", "Webhooks.API", "OrderStatusChangedToPaidDomainEventHandler"]
+      },
+      "roslyn": [
+        {"tool": "message_handlers", "args": {"message": "OrderStatusChangedToPaidIntegrationEvent"}}
+      ],
+      "baseline": [
+        {"tool": "Grep", "args": {"pattern": "OrderStatusChangedToPaidIntegrationEvent\\b", "type": "cs", "output_mode": "content", "-n": true}, "phase": "locate"}
+      ],
+      "notes": "Control case for the message bus: one grep on the event name finds every handler, subscription and the publisher because eShop names files after the types. Each service declares its own copy of the event record, so CallThread matches handlers across services by type name."
+    },
+    {
+      "id": "es-grpc-getbasket",
+      "category": "flow",
+      "question": "What server code runs when the WebApp calls GetBasketAsync on the basket gRPC client?",
+      "truth": {
+        "facts": ["GetBasket", "RedisBasketRepository", {"label": "Basket.API BasketService", "roslyn": "Basket.API", "baseline": "src/Basket.API/Grpc/BasketService.cs"}]
+      },
+      "roslyn": [
+        {"tool": "trace_flow", "args": {"start": "eShop.WebApp.Services.BasketService.GetBasketAsync", "depth": 3}}
+      ],
+      "baseline": [
+        {"tool": "Grep", "args": {"pattern": "override .*GetBasket\\(", "type": "cs", "output_mode": "content", "-n": true}, "phase": "locate"},
+        {"tool": "Read", "args": {"file_path": "src/Basket.API/Grpc/BasketService.cs", "offset": 1, "limit": 45}},
+        {"tool": "Grep", "args": {"pattern": "class RedisBasketRepository", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Grep", "args": {"pattern": "IBasketRepository, RedisBasketRepository", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "The generated client and server stubs live in obj/; the baseline knows to search for the override in the server. CallThread pairs the generated BasketClient with the class overriding BasketBase by proto service name and resolves IBasketRepository through DI."
     }
   ]
 }

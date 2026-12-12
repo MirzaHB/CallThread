@@ -1,14 +1,14 @@
 {
   "meta": {
-    "generated": "2026-12-12 02:55 UTC",
-    "callthread_revision": "929c82f",
+    "generated": "2026-12-12 18:29 UTC",
+    "callthread_revision": "dab1e8e",
     "tokenizer": "estimate: characters / 3.5",
     "platform": "Linux x86_64, Python 3.13.18",
     "dotnet": "10.0.116"
   },
   "corpus": "sampleshop",
   "description": "The repo's own test fixture: a small layered shop (API, application with MediatR-style messages, domain, EF Core infrastructure, tests). Small, so it shows the floor of the savings. Run with --no-index so the server doesn't write its index into the fixture.",
-  "revision": "929c82f",
+  "revision": "dab1e8e",
   "setup_notes": [],
   "solution": "SampleShop.slnx",
   "cs_files": 31,
@@ -16,7 +16,7 @@
   "projects": "6",
   "load_seconds": 3.1,
   "compile_errors": "No errors in 6 projects.",
-  "schema_tokens": 3090,
+  "schema_tokens": 3422,
   "questions": [
     {
       "id": "ss-callers-placeasync",
@@ -73,7 +73,7 @@
             "symbol": "OrderService.PlaceAsync"
           },
           "is_error": false,
-          "ms": 947,
+          "ms": 427,
           "call_tokens": 15,
           "result_tokens": 178,
           "output_lines": 11,
@@ -181,7 +181,7 @@
             "symbol": "IInventoryClient"
           },
           "is_error": false,
-          "ms": 25,
+          "ms": 21,
           "call_tokens": 14,
           "result_tokens": 66,
           "output_lines": 5,
@@ -220,9 +220,9 @@
       "question": "What happens when POST /api/orders is called? Trace the call chain down to storage and events.",
       "roslyn": {
         "calls": 1,
-        "tokens": 478,
-        "cumulative_tokens": 478,
-        "chars": 1634
+        "tokens": 473,
+        "cumulative_tokens": 473,
+        "chars": 1617
       },
       "baseline": {
         "calls": 13,
@@ -258,11 +258,11 @@
             "start": "POST /api/orders"
           },
           "is_error": false,
-          "ms": 149,
+          "ms": 186,
           "call_tokens": 11,
-          "result_tokens": 467,
+          "result_tokens": 462,
           "output_lines": 16,
-          "output_chars": 1634,
+          "output_chars": 1617,
           "output_truncated_by_server": false
         }
       ],
@@ -506,7 +506,7 @@
             "message": "PlaceOrderCommand"
           },
           "is_error": false,
-          "ms": 8,
+          "ms": 9,
           "call_tokens": 14,
           "result_tokens": 71,
           "output_lines": 3,
@@ -601,7 +601,7 @@
             "symbol": "IOrderRepository.AddAsync"
           },
           "is_error": false,
-          "ms": 4,
+          "ms": 5,
           "call_tokens": 17,
           "result_tokens": 85,
           "output_lines": 4,
@@ -615,7 +615,7 @@
             "includeTests": true
           },
           "is_error": false,
-          "ms": 17,
+          "ms": 13,
           "call_tokens": 21,
           "result_tokens": 63,
           "output_lines": 4,
@@ -749,7 +749,7 @@
             "direction": "down"
           },
           "is_error": false,
-          "ms": 7,
+          "ms": 6,
           "call_tokens": 18,
           "result_tokens": 92,
           "output_lines": 5,
@@ -839,7 +839,7 @@
             "symbol": "Order"
           },
           "is_error": false,
-          "ms": 19,
+          "ms": 16,
           "call_tokens": 10,
           "result_tokens": 187,
           "output_lines": 14,

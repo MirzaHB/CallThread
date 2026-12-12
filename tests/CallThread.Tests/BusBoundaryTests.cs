@@ -37,8 +37,9 @@ public sealed class BusBoundaryTests(BusFixture fixture) : IClassFixture<BusFixt
     {
         var text = await _queries.MessageHandlersAsync(ct: _ct);
         AssertLacks("No MediatR-style handlers", text, StringComparison.Ordinal);
-        AssertHas("integration events (message bus, matched by event name across projects): 3 events, 3 handlers", text, StringComparison.Ordinal);
-        AssertHas("event  OrderCancelledIntegrationEvent", text, StringComparison.Ordinal);
+        AssertHas("integration events (message bus, matched by name across projects): 3 events, 3 handlers", text, StringComparison.Ordinal);
+        AssertHas("OrderCancelledIntegrationEvent  ⇒ ⚠ no handler · published in Ordering", text, StringComparison.Ordinal);
+        AssertHas("OrderPaidIntegrationEvent  ⇒ 2 handlers in Catalog, Webhooks · published in Ordering", text, StringComparison.Ordinal);
         AssertHas("PublishAsync(IntegrationEvent) from PaymentService.PublishThroughBaseAsync", text, StringComparison.Ordinal);
     }
 

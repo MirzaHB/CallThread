@@ -1,7 +1,7 @@
 {
   "meta": {
-    "generated": "2026-12-12 02:55 UTC",
-    "callthread_revision": "929c82f",
+    "generated": "2026-12-12 18:31 UTC",
+    "callthread_revision": "dab1e8e",
     "tokenizer": "estimate: characters / 3.5",
     "platform": "Linux x86_64, Python 3.13.18",
     "dotnet": "10.0.116"
@@ -16,9 +16,9 @@
   "cs_files": 381,
   "cs_lines": 18043,
   "projects": "25",
-  "load_seconds": 26.2,
+  "load_seconds": 7.1,
   "compile_errors": "No errors in 25 projects.",
-  "schema_tokens": 3090,
+  "schema_tokens": 3422,
   "questions": [
     {
       "id": "es-refs-order-getasync",
@@ -70,7 +70,7 @@
             "symbol": "IOrderRepository.GetAsync"
           },
           "is_error": false,
-          "ms": 873,
+          "ms": 404,
           "call_tokens": 16,
           "result_tokens": 563,
           "output_lines": 27,
@@ -290,7 +290,7 @@
             "symbol": "IIntegrationEventHandler"
           },
           "is_error": false,
-          "ms": 96,
+          "ms": 93,
           "call_tokens": 17,
           "result_tokens": 428,
           "output_lines": 25,
@@ -442,9 +442,9 @@
       "question": "What happens when an order is cancelled through the Ordering API (PUT api/orders/cancel)?",
       "roslyn": {
         "calls": 3,
-        "tokens": 2145,
-        "cumulative_tokens": 4669,
-        "chars": 7354
+        "tokens": 2141,
+        "cumulative_tokens": 4683,
+        "chars": 7343
       },
       "baseline": {
         "calls": 9,
@@ -479,7 +479,7 @@
             "start": "PUT /api/orders/cancel"
           },
           "is_error": false,
-          "ms": 491,
+          "ms": 1355,
           "call_tokens": 13,
           "result_tokens": 862,
           "output_lines": 24,
@@ -492,11 +492,11 @@
             "start": "CancelOrderCommand"
           },
           "is_error": false,
-          "ms": 16,
+          "ms": 27,
           "call_tokens": 12,
-          "result_tokens": 762,
+          "result_tokens": 780,
           "output_lines": 23,
-          "output_chars": 2665,
+          "output_chars": 2729,
           "output_truncated_by_server": false
         },
         {
@@ -506,11 +506,11 @@
             "depth": 2
           },
           "is_error": false,
-          "ms": 10,
+          "ms": 15,
           "call_tokens": 17,
-          "result_tokens": 479,
-          "output_lines": 15,
-          "output_chars": 1674,
+          "result_tokens": 457,
+          "output_lines": 14,
+          "output_chars": 1599,
           "output_truncated_by_server": false
         }
       ],
@@ -721,7 +721,7 @@
             "includeTests": true
           },
           "is_error": false,
-          "ms": 17,
+          "ms": 18,
           "call_tokens": 24,
           "result_tokens": 226,
           "output_lines": 13,
@@ -875,7 +875,7 @@
             "symbol": "Order"
           },
           "is_error": false,
-          "ms": 18,
+          "ms": 27,
           "call_tokens": 10,
           "result_tokens": 642,
           "output_lines": 42,
@@ -955,7 +955,7 @@
             "depth": 4
           },
           "is_error": false,
-          "ms": 591,
+          "ms": 506,
           "call_tokens": 14,
           "result_tokens": 306,
           "output_lines": 7,
@@ -968,7 +968,7 @@
             "message": "SetPaidOrderStatusCommand"
           },
           "is_error": false,
-          "ms": 7,
+          "ms": 12,
           "call_tokens": 16,
           "result_tokens": 118,
           "output_lines": 3,
@@ -1083,7 +1083,7 @@
           "tool": "project_graph",
           "args": {},
           "is_error": false,
-          "ms": 9,
+          "ms": 10,
           "call_tokens": 5,
           "result_tokens": 1006,
           "output_lines": 51,
@@ -1155,6 +1155,429 @@
           "result_tokens": 157,
           "output_lines": 17,
           "output_chars": 549,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-flow-checkout-cross-service",
+      "category": "flow",
+      "question": "What happens when a user checks out their basket? Trace it from the WebApp to the order being created.",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 1676,
+        "cumulative_tokens": 1676,
+        "chars": 5804
+      },
+      "baseline": {
+        "calls": 11,
+        "tokens": 4006,
+        "cumulative_tokens": 22603,
+        "chars": 13119
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 56,
+        "cumulative_tokens": 56,
+        "chars": 106
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "OrderingService",
+          "CreateOrderAsync",
+          "CreateOrderCommandHandler",
+          "DeleteBasket",
+          "POST /api/orders"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "Crosses two process boundaries: an HTTP call (OrderingService posts to the \"/api/Orders/\" field URL, served by Ordering.API's MapGroup(\"api/orders\").MapPost(\"/\")) and a gRPC call (basketClient.DeleteBasketAsync, served by Basket.API's BasketService.DeleteBasket). Before the field-test fixes trace_flow stopped at [HTTP out] HttpClient.SendAsync and at the generated gRPC client, and needed a second trace from POST /api/orders. One trace now crosses both boundaries, with generated protobuf code hidden. The baseline knows every file to open and skips the IdentifiedCommand wrapper.",
+      "roslyn_calls": [
+        {
+          "tool": "trace_flow",
+          "args": {
+            "start": "BasketState.CheckoutAsync",
+            "depth": 5
+          },
+          "is_error": false,
+          "ms": 101,
+          "call_tokens": 17,
+          "result_tokens": 1659,
+          "output_lines": 47,
+          "output_chars": 5804,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "Task CheckoutAsync\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/WebApp/Services/BasketState.cs:78"
+          ],
+          "call_tokens": 25,
+          "result_tokens": 31,
+          "output_lines": 1,
+          "output_chars": 106,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/WebApp/Services/BasketState.cs",
+            "offset": 75,
+            "limit": 40
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 22,
+          "result_tokens": 537,
+          "output_lines": 40,
+          "output_chars": 1879,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/WebApp/Services/OrderingService.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 17,
+          "result_tokens": 269,
+          "output_lines": 25,
+          "output_chars": 941,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "MapGroup\\(\"api/orders\"\\)",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.API/Apis/OrdersApi.cs:9"
+          ],
+          "call_tokens": 27,
+          "result_tokens": 29,
+          "output_lines": 1,
+          "output_chars": 101,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Apis/OrdersApi.cs",
+            "offset": 1,
+            "limit": 30
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 22,
+          "result_tokens": 380,
+          "output_lines": 30,
+          "output_chars": 1330,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Apis/OrdersApi.cs",
+            "offset": 115,
+            "limit": 40
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 627,
+          "output_lines": 40,
+          "output_chars": 2192,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "class CreateOrderCommandHandler",
+            "type": "cs",
+            "output_mode": "files_with_matches"
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs:6"
+          ],
+          "call_tokens": 28,
+          "result_tokens": 23,
+          "output_lines": 2,
+          "output_chars": 79,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 25,
+          "result_tokens": 1091,
+          "output_lines": 71,
+          "output_chars": 3816,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/WebApp/Services/BasketService.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 16,
+          "result_tokens": 504,
+          "output_lines": 49,
+          "output_chars": 1764,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "override .*DeleteBasket\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Basket.API/Grpc/BasketService.cs:59"
+          ],
+          "call_tokens": 26,
+          "result_tokens": 46,
+          "output_lines": 1,
+          "output_chars": 161,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Basket.API/Grpc/BasketService.cs",
+            "offset": 55,
+            "limit": 20
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 215,
+          "output_lines": 20,
+          "output_chars": 750,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-bus-paid-handlers",
+      "category": "flow",
+      "question": "Who handles OrderStatusChangedToPaidIntegrationEvent, and where is it published?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 295,
+        "cumulative_tokens": 295,
+        "chars": 962
+      },
+      "baseline": {
+        "calls": 1,
+        "tokens": 866,
+        "cumulative_tokens": 866,
+        "chars": 2922
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 866,
+        "cumulative_tokens": 866,
+        "chars": 2922
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [],
+        "roslyn_errors": []
+      },
+      "notes": "Control case for the message bus: one grep on the event name finds every handler, subscription and the publisher because eShop names files after the types. Each service declares its own copy of the event record, so CallThread matches handlers across services by type name.",
+      "roslyn_calls": [
+        {
+          "tool": "message_handlers",
+          "args": {
+            "message": "OrderStatusChangedToPaidIntegrationEvent"
+          },
+          "is_error": false,
+          "ms": 6,
+          "call_tokens": 20,
+          "result_tokens": 275,
+          "output_lines": 5,
+          "output_chars": 962,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "OrderStatusChangedToPaidIntegrationEvent\\b",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Catalog.API/Extensions/Extensions.cs:33",
+            "src/Catalog.API/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:6",
+            "src/Catalog.API/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:8",
+            "src/Catalog.API/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs:32",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:11",
+            "src/WebApp/Extensions/Extensions.cs:46",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:10",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:12",
+            "src/Webhooks.API/Extensions/Extensions.cs:23",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToPaidIntegrationEventHandler.cs:6",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToPaidIntegrationEventHandler.cs:8"
+          ],
+          "call_tokens": 31,
+          "result_tokens": 835,
+          "output_lines": 16,
+          "output_chars": 2922,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-grpc-getbasket",
+      "category": "flow",
+      "question": "What server code runs when the WebApp calls GetBasketAsync on the basket gRPC client?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 259,
+        "cumulative_tokens": 259,
+        "chars": 822
+      },
+      "baseline": {
+        "calls": 4,
+        "tokens": 682,
+        "cumulative_tokens": 1921,
+        "chars": 2015
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 70,
+        "cumulative_tokens": 70,
+        "chars": 157
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "RedisBasketRepository"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "The generated client and server stubs live in obj/; the baseline knows to search for the override in the server. CallThread pairs the generated BasketClient with the class overriding BasketBase by proto service name and resolves IBasketRepository through DI.",
+      "roslyn_calls": [
+        {
+          "tool": "trace_flow",
+          "args": {
+            "start": "eShop.WebApp.Services.BasketService.GetBasketAsync",
+            "depth": 3
+          },
+          "is_error": false,
+          "ms": 10,
+          "call_tokens": 24,
+          "result_tokens": 235,
+          "output_lines": 8,
+          "output_chars": 822,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "override .*GetBasket\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Basket.API/Grpc/BasketService.cs:13"
+          ],
+          "call_tokens": 25,
+          "result_tokens": 45,
+          "output_lines": 1,
+          "output_chars": 157,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Basket.API/Grpc/BasketService.cs",
+            "offset": 1,
+            "limit": 45
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 460,
+          "output_lines": 45,
+          "output_chars": 1608,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "class RedisBasketRepository",
+            "type": "cs",
+            "output_mode": "files_with_matches"
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Basket.API/Repositories/RedisBasketRepository.cs:6",
+            "tests/Basket.FunctionalTests/RedisBasketRepositoryTests.cs:3"
+          ],
+          "call_tokens": 27,
+          "result_tokens": 36,
+          "output_lines": 3,
+          "output_chars": 125,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "IBasketRepository, RedisBasketRepository",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Basket.API/Extensions/Extensions.cs:16"
+          ],
+          "call_tokens": 30,
+          "result_tokens": 36,
+          "output_lines": 1,
+          "output_chars": 125,
           "output_truncated_by_server": false
         }
       ]
