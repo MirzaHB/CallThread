@@ -1,0 +1,4 @@
+3 endpoints (0 controller, 3 minimal API) matching 'catalog'
+GET    /api/catalog               CatalogEndpoints.ListCategories         src/Shop.Api/Endpoints/CatalogEndpoints.cs:20
+DELETE /api/catalog/admin/{name}  lambda in CatalogEndpoints.MapCatalog   src/Shop.Api/Endpoints/CatalogEndpoints.cs:15 [auth]
+GET    /api/catalog/{name}        lambda → CatalogEndpoints.FindCategory  src/Shop.Api/Endpoints/CatalogEndpoints.cs:12

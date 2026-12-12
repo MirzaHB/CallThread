@@ -1,4 +1,4 @@
-// src/Shop.Api/Controllers/OrdersController.cs:7-33
+// src/Shop.Api/Controllers/OrdersController.cs:8-35
 [ApiController]
 [Route("api/orders")]
 public sealed class OrdersController(IOrderService orders) : ControllerBase
@@ -9,4 +9,4 @@ public sealed class OrdersController(IOrderService orders) : ControllerBase
         var order = await orders.PlaceAsync(request, ct);
         return CreatedAtAction(nameof(Get), new { id = order.Id }, order);
     }
-… 17 more lines not shown (maxLines=10; raise it, or get_source on a single member).
+… 18 more lines not shown (maxLines=10; raise it, or get_source on a single member).

@@ -1,4 +1,4 @@
-7 matches for 'Order', showing 3
+8 matches for 'Order', showing 3
 class   T:Shop.Domain.Orders.Order  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
-record  T:Shop.Domain.Orders.OrderLine  src/Shop.Domain/Orders/Order.cs:15
+record  T:Shop.Domain.Orders.OrderLine  src/Shop.Domain/Orders/Order.cs:16
 enum    T:Shop.Domain.Orders.OrderStatus  src/Shop.Domain/Orders/Order.Status.cs:3

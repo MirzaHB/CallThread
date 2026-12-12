@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shop.Application;
 using Shop.Domain.Orders;
@@ -22,6 +23,7 @@ public sealed class OrdersController(IOrderService orders) : ControllerBase
         return order is null ? NotFound() : Ok(order);
     }
 
+    [Authorize]
     [HttpPost("{id:guid}/reorder")]
     public async Task<IActionResult> Reorder(Guid id, CancellationToken ct)
     {

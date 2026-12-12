@@ -1,4 +1,4 @@
-T:Shop.Domain.Orders.Order — 10 refs in 3 files
+T:Shop.Domain.Orders.Order — 16 refs in 6 files
 Shop.Application (5)
   src/Shop.Application/OrderService.cs
     11   IOrderService.PlaceAsync
@@ -6,12 +6,21 @@ Shop.Application (5)
     22   OrderService.PlaceAsync
     34   OrderService.PlaceAsync
     43   OrderService.GetAsync
-Shop.Domain (2)
+Shop.Domain (3)
+  src/Shop.Domain/Orders/Customer.cs
+    9    Customer.Orders
   src/Shop.Domain/Orders/IOrderRepository.cs
     5    IOrderRepository.FindAsync
     6    IOrderRepository.AddAsync
-Shop.Infrastructure (3)
+Shop.Infrastructure (8)
+  src/Shop.Infrastructure/EfOrderRepository.cs
+    8    EfOrderRepository.FindAsync
+    11   EfOrderRepository.AddAsync
   src/Shop.Infrastructure/InMemoryOrderRepository.cs
     8    InMemoryOrderRepository._orders
     10   InMemoryOrderRepository.FindAsync
     13   InMemoryOrderRepository.AddAsync
+  src/Shop.Infrastructure/ShopDbContext.cs
+    8    ShopDbContext.Orders
+    8    ShopDbContext.Orders
+    14   ShopDbContext.OnModelCreating

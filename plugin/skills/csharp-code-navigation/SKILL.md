@@ -25,6 +25,8 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Which class actually runs for `IFoo`? What lifetime? Where is it registered? | `di_registrations service=IFoo` (no argument lists all registrations) |
 | Who handles this MediatR request/notification, and where is it sent? | `message_handlers` |
 | Does it compile after my edit? | `diagnostics` (narrow with `file=` or `project=`) |
+| Which code handles `GET /api/orders/42`? What HTTP API does this service expose? | `endpoints` (filter with a verb + URL or a route fragment) |
+| What entities/tables are there and how do they relate? | `ef_model` (filter with `entity=` or `context=`) |
 
 ## How to use it well
 
@@ -33,6 +35,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 - **Read less.** Prefer `describe_symbol` or `file_outline` over opening a file, and `get_source` over reading a whole file when you need one member's body.
 - **Trace interfaces properly.** `find_references` on an implementation also reports calls made through the interface it implements, and `find_implementations` resolves interface members to concrete code. Don't grep for method names to do this.
 - **Trace flows with call trees.** `callees OrdersController.Create depth=3` shows the whole path through services and repositories, resolving interface calls to their implementations (`IOrderService.PlaceAsync ⇒ OrderService`). `callers` does the reverse. Start with depth 2 and go deeper only where needed.
+- **Start web features at the endpoint.** For "how does POST /api/orders work", call `endpoints "POST /api/orders"` to get the handler, then `callees` on it. Use `ef_model` instead of reading DbContext and entity files.
 - **Check edits cheaply.** After editing C# files, call `diagnostics` narrowed with `file=` or `project=` instead of running `dotnet build`.
 - **Respect truncation notes.** When a result says lines were omitted, narrow the query (a `project` filter, a more specific symbol) rather than asking for everything.
 - **Paths** in results are relative to the solution folder and include line numbers (`src/Shop.Api/Program.cs:12`), ready to open with the file tools.

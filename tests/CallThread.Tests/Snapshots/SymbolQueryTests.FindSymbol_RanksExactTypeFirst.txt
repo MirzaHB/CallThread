@@ -1,15 +1,17 @@
-21 matches for 'Order', showing 20
+24 matches for 'Order', showing 20
 class      T:Shop.Domain.Orders.Order  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
-record     T:Shop.Domain.Orders.OrderLine  src/Shop.Domain/Orders/Order.cs:15
+record     T:Shop.Domain.Orders.OrderLine  src/Shop.Domain/Orders/Order.cs:16
 record     T:Shop.Application.Orders.OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
 enum       T:Shop.Domain.Orders.OrderStatus  src/Shop.Domain/Orders/Order.Status.cs:3
 class      T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:16
-record     T:Shop.Domain.Orders.OrderRequest  src/Shop.Domain/Orders/Order.cs:21
+record     T:Shop.Domain.Orders.OrderRequest  src/Shop.Domain/Orders/Order.cs:22
 class      T:Shop.Domain.Orders.OrderValidator  src/Shop.Domain/Orders/IOrderValidator.cs:10
-class      T:Shop.Api.Controllers.OrdersController  src/Shop.Api/Controllers/OrdersController.cs:9
+class      T:Shop.Api.Controllers.OrdersController  src/Shop.Api/Controllers/OrdersController.cs:10
 class      T:Shop.Tests.OrderServiceTests  tests/Shop.Tests/OrderServiceTests.cs:8
 class      T:Shop.Application.Orders.OrderPlacedAuditHandler  src/Shop.Application/Orders/OrderPlaced.cs:14
 class      T:Shop.Application.Orders.OrderPlacedEmailHandler  src/Shop.Application/Orders/OrderPlaced.cs:8
+property   P:Shop.Domain.Orders.Customer.Orders  src/Shop.Domain/Orders/Customer.cs:9
+property   P:Shop.Infrastructure.ShopDbContext.Orders  src/Shop.Infrastructure/ShopDbContext.cs:8
 property   P:Shop.Application.Orders.OrderPlaced.OrderId  src/Shop.Application/Orders/OrderPlaced.cs:6
 interface  T:Shop.Application.IOrderService  src/Shop.Application/OrderService.cs:8
 interface  T:Shop.Domain.Orders.IOrderValidator  src/Shop.Domain/Orders/IOrderValidator.cs:4
@@ -17,5 +19,3 @@ interface  T:Shop.Domain.Orders.IOrderRepository  src/Shop.Domain/Orders/IOrderR
 class      T:Shop.Api.RecurringOrderJob  src/Shop.Api/RecurringOrderJob.cs:7
 record     T:Shop.Application.Orders.PlaceOrderCommand  src/Shop.Application/Orders/PlaceOrderCommand.cs:7
 class      T:Shop.Application.Orders.PlaceOrderHandler  src/Shop.Application/Orders/PlaceOrderCommand.cs:9
-class      T:Shop.Infrastructure.InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:6
-field      F:Shop.Infrastructure.InMemoryOrderRepository._orders  src/Shop.Infrastructure/InMemoryOrderRepository.cs:8

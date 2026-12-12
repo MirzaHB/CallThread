@@ -95,6 +95,8 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `diagnostics` | Compiler errors and warnings grouped by file (`project`, `file`, `severity=error\|warning\|all`). A cheap compile check after editing, without a full build |
 | `di_registrations` | Dependency injection wiring read from the code: every `IServiceCollection` registration (including inside extension methods like `AddApplication()`, open generics, factories, hosted services, HTTP clients), or for one service, which class it resolves to, its lifetime, and which constructors take it |
 | `message_handlers` | MediatR-style messaging: each request/notification, the handler(s) that process it, and where it is sent or published |
+| `endpoints` | ASP.NET Core HTTP endpoints (attribute-routed controllers and minimal APIs incl. `MapGroup` prefixes) as `VERB /route  Handler  path:line [auth]`; filter by `POST /api/orders`, a concrete URL, or a fragment |
+| `ef_model` | EF Core model from source: DbContexts, entities, DbSets, keys, tables, owned types and navigations (`Lines →* OrderLine`) |
 
 The roadmap (DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
 

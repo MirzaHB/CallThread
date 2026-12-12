@@ -1,16 +1,17 @@
-13 registrations in 2 files (Service ⇒ Implementation)
+14 registrations in 2 files (Service ⇒ Implementation)
 src/Shop.Api/Program.cs  (Shop.Api)
-  12   Singleton IMediator ⇒ InProcessMediator
-  13   Singleton ISender ⇒ IMediator  [factory]
-  14   Singleton IPublisher ⇒ IMediator  [factory]
-  15   Singleton IOrderRepository ⇒ InMemoryOrderRepository
-  16   Transient IInventoryClient ⇒ HttpInventoryClient  [http-client]
-  17   Singleton IHostedService ⇒ RecurringOrderJob  [hosted]
+  13   Singleton IMediator ⇒ InProcessMediator
+  14   Singleton ISender ⇒ IMediator  [factory]
+  15   Singleton IPublisher ⇒ IMediator  [factory]
+  16   Singleton IOrderRepository ⇒ InMemoryOrderRepository
+  17   Transient IInventoryClient ⇒ HttpInventoryClient  [http-client]
+  18   Scoped    ShopDbContext  [db-context]
+  19   Singleton IHostedService ⇒ RecurringOrderJob  [hosted]
 src/Shop.Application/DependencyInjection.cs  (Shop.Application)
-  14   Scoped    IOrderService ⇒ OrderService  via AddApplication ← src/Shop.Api/Program.cs:11
-  15   Scoped    IOrderValidator ⇒ OrderValidator  via AddApplication ← src/Shop.Api/Program.cs:11
-  16   Singleton IRepository<> ⇒ InMemoryRepository<>  [try-type]  via AddApplication ← src/Shop.Api/Program.cs:11
-  17   Singleton IClock ⇒ SystemClock  [factory]  via AddApplication ← src/Shop.Api/Program.cs:11
-  24   Transient IRequestHandler<PlaceOrderCommand, Guid> ⇒ PlaceOrderHandler  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
-  25   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedEmailHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
-  26   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedAuditHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
+  14   Scoped    IOrderService ⇒ OrderService  via AddApplication ← src/Shop.Api/Program.cs:12
+  15   Scoped    IOrderValidator ⇒ OrderValidator  via AddApplication ← src/Shop.Api/Program.cs:12
+  16   Singleton IRepository<> ⇒ InMemoryRepository<>  [try-type]  via AddApplication ← src/Shop.Api/Program.cs:12
+  17   Singleton IClock ⇒ SystemClock  [factory]  via AddApplication ← src/Shop.Api/Program.cs:12
+  24   Transient IRequestHandler<PlaceOrderCommand, Guid> ⇒ PlaceOrderHandler  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:12
+  25   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedEmailHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:12
+  26   Transient INotificationHandler<OrderPlaced> ⇒ OrderPlacedAuditHandler  [enumerable]  via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:12

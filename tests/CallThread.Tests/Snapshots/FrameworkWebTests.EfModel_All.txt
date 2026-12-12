@@ -1,0 +1,6 @@
+ShopDbContext  3 entities  src/Shop.Infrastructure/ShopDbContext.cs:6  [T:Shop.Infrastructure.ShopDbContext]
+  Customer  DbSet Customers · key Id · table customers · 3 columns  src/Shop.Domain/Orders/Customer.cs:4
+    Orders →* Order
+  Order  DbSet Orders · key Id · table orders · 4 columns  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
+    Customer → Customer · Lines →* OrderLine (owned)
+  OrderLine  owned · 3 columns  src/Shop.Domain/Orders/Order.cs:16

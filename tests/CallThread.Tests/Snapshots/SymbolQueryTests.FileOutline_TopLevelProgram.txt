@@ -1,2 +1,2 @@
 src/Shop.Api/Program.cs  (Shop.Api)
-   8 (top-level statements)
+   9 (top-level statements)

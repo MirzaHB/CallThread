@@ -1,0 +1,2 @@
+1 endpoint (1 controller, 0 minimal API) matching 'POST /api/orders/3f2c/reorder'
+POST   /api/orders/{id:guid}/reorder  OrdersController.Reorder  src/Shop.Api/Controllers/OrdersController.cs:28 [auth]

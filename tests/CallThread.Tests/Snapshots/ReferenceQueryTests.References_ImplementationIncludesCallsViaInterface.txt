@@ -1,8 +1,8 @@
 M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken) — 5 refs in 4 files
 Shop.Api (3)
   src/Shop.Api/Controllers/OrdersController.cs
-    14   OrdersController.Create  (via IOrderService.PlaceAsync)
-    30   OrdersController.Reorder  (via IOrderService.PlaceAsync)
+    15   OrdersController.Create  (via IOrderService.PlaceAsync)
+    32   OrdersController.Reorder  (via IOrderService.PlaceAsync)
   src/Shop.Api/QuickBuyEndpoint.cs
     10   QuickBuyEndpoint.Handle  (via IOrderService.PlaceAsync)
 Shop.Application (1)

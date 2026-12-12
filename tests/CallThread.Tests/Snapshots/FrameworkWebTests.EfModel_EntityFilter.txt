@@ -1,0 +1,2 @@
+ShopDbContext  3 entities  src/Shop.Infrastructure/ShopDbContext.cs:6  [T:Shop.Infrastructure.ShopDbContext]
+  OrderLine  owned · 3 columns  src/Shop.Domain/Orders/Order.cs:16

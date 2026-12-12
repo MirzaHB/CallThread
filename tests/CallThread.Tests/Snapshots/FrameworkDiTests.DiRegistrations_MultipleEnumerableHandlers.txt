@@ -1,6 +1,6 @@
 INotificationHandler<TNotification> resolves to:
   Transient OrderPlacedEmailHandler  src/Shop.Application/Orders/OrderPlaced.cs:8
-    registered src/Shop.Application/DependencyInjection.cs:25 [enumerable] via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
+    registered src/Shop.Application/DependencyInjection.cs:25 [enumerable] via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:12
   Transient OrderPlacedAuditHandler  src/Shop.Application/Orders/OrderPlaced.cs:14
-    registered src/Shop.Application/DependencyInjection.cs:26 [enumerable] via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:11
+    registered src/Shop.Application/DependencyInjection.cs:26 [enumerable] via AddMessageHandlers ← AddApplication ← src/Shop.Api/Program.cs:12
 not taken by any constructor in the solution (may be resolved via IServiceProvider or a method parameter).

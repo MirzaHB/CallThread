@@ -5,6 +5,7 @@ public sealed partial class Order
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public string CustomerId { get; init; } = "";
+    public Customer? Customer { get; set; }
     public List<OrderLine> Lines { get; } = new();
     public string? DiscountCode { get; set; }
 

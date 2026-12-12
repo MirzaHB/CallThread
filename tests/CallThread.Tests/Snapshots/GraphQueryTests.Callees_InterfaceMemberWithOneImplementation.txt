@@ -6,9 +6,9 @@ OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:22
 ├─ new Order  src/Shop.Domain/Orders/Order.cs:4 (+1 partial)
 ├─ DiscountPolicy.Apply ⇒ NoDiscount, PercentageDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:6
 ├─ DiscountPolicies.FromCode  src/Shop.Domain/Pricing/DiscountPolicy.cs:32
-├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:12
+├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:13
 ├─ Order.MarkPlaced  src/Shop.Domain/Orders/Order.Status.cs:9
-├─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
+├─ IOrderRepository.AddAsync ⇒ EfOrderRepository, InMemoryOrderRepository  src/Shop.Domain/Orders/IOrderRepository.cs:6
 ├─ IPublisher.Publish<TNotification> ⇒ InProcessMediator (+1 in tests)  src/Shop.Messaging/InProcessMediator.cs:18
 └─ new OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
 3 framework/library calls hidden; pass includeExternal=true to list.

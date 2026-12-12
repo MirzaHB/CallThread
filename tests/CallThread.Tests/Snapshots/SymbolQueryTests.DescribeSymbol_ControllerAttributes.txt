@@ -1,4 +1,4 @@
 public sealed class OrdersController : ControllerBase
 id: T:Shop.Api.Controllers.OrdersController
-in Shop.Api · src/Shop.Api/Controllers/OrdersController.cs:9
+in Shop.Api · src/Shop.Api/Controllers/OrdersController.cs:10
 attributes: [ApiController] [Route("api/orders")]

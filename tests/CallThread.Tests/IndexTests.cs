@@ -52,7 +52,7 @@ public sealed class IndexTests(IndexTestFixture fixture) : IClassFixture<IndexTe
         // Primary constructor is indexed; generated files (obj/) are not.
         Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM symbol_list WHERE kind = 'ctor' AND id LIKE 'M:Shop.Application.OrderService.#ctor(%'"));
         Assert.Equal(0, Count(db, "SELECT COUNT(*) FROM files WHERE path LIKE '%/obj/%'"));
-        Assert.Equal(5, Count(db, "SELECT COUNT(*) FROM projects"));
+        Assert.Equal(6, Count(db, "SELECT COUNT(*) FROM projects"));
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class IndexTests(IndexTestFixture fixture) : IClassFixture<IndexTe
         var found = await queries.FindSymbolAsync("OrderService", ct: _ct);
         Assert.StartsWith("(from index built ", found, StringComparison.Ordinal);
         Assert.Contains("live analysis still loading)", found, StringComparison.Ordinal);
-        Assert.Contains("class      T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:14", found, StringComparison.Ordinal);
+        Assert.Contains("class      T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:16", found, StringComparison.Ordinal);
 
         // The cached project graph is the same text the live tool produces, under a one-line header.
         var cachedGraph = await queries.ProjectGraphAsync(includePackages: false, _ct);

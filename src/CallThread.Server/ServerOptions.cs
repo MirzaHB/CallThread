@@ -41,6 +41,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         "a type's members and signatures, a file's structure, and how projects depend on each other. " +
         "For framework wiring use di_registrations (which class an interface resolves to via IServiceCollection, and its lifetime) " +
         "and message_handlers (MediatR-style Send/Publish → handler). " +
+        "For web apps, endpoints maps HTTP routes to their handler methods (start feature traces there) and ef_model shows the EF Core entities and relationships. " +
         "Symbols can be passed as simple names (OrderService), qualified names (OrderService.PlaceAsync) or the exact ids " +
         "these tools print (e.g. M:Shop.OrderService.PlaceAsync(Shop.OrderRequest)); reuse printed ids in follow-up calls. " +
         "Use get_source to read just one member's code instead of the whole file. Paths are relative to the solution folder.";
