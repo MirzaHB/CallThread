@@ -1,0 +1,7 @@
+src/Shop.Domain/Orders/Order.Status.cs  (Shop.Domain)
+namespace Shop.Domain.Orders
+   3   public enum OrderStatus { Pending, Placed, Cancelled }
+   5   public sealed class Order
+   7     public OrderStatus Status { get; private set; }
+   9     public void MarkPlaced()
+  11     public void Cancel(string reason)

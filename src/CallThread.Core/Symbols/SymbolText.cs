@@ -1,11 +1,12 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Symbols;
 
 /// <summary>Compact, stable text renderings of symbols.</summary>
-public static class SymbolText
+public static partial class SymbolText
 {
     private const SymbolDisplayMiscellaneousOptions Misc =
         SymbolDisplayMiscellaneousOptions.UseSpecialTypes
@@ -57,14 +58,44 @@ public static class SymbolText
     /// <summary>Declaration-style signature, e.g. <c>public Task&lt;Order&gt; PlaceAsync(OrderRequest request)</c>.</summary>
     public static string Declaration(ISymbol symbol)
     {
-        var text = symbol.ToDisplayString(DeclarationFormat);
+        var text = DefaultValueCast().Replace(symbol.ToDisplayString(DeclarationFormat), "default");
         if (symbol is INamedTypeSymbol type)
         {
+            text = TypeModifiers(type) + text;
             var bases = BaseList(type);
             if (bases.Count > 0) text += " : " + string.Join(", ", bases);
         }
 
         return text;
+    }
+
+    /// <summary>Roslyn renders optional struct defaults as "default(CancellationToken)"; "default" is what people write.</summary>
+    [GeneratedRegex(@"default\([^()]*\)")]
+    private static partial Regex DefaultValueCast();
+
+    /// <summary>Roslyn's display omits type modifiers; add accessibility and static/abstract/sealed.</summary>
+    private static string TypeModifiers(INamedTypeSymbol type)
+    {
+        var sb = new StringBuilder();
+        var access = type.DeclaredAccessibility switch
+        {
+            Accessibility.Public => "public ",
+            Accessibility.Internal => "internal ",
+            Accessibility.Private => "private ",
+            Accessibility.Protected => "protected ",
+            Accessibility.ProtectedOrInternal => "protected internal ",
+            Accessibility.ProtectedAndInternal => "private protected ",
+            _ => "",
+        };
+        sb.Append(access);
+        if (type.TypeKind == TypeKind.Class)
+        {
+            if (type.IsStatic) sb.Append("static ");
+            else if (type.IsAbstract) sb.Append("abstract ");
+            else if (type.IsSealed) sb.Append("sealed ");
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>"Type.Member" style name.</summary>
@@ -89,13 +120,23 @@ public static class SymbolText
             list.Add(TypeName(bt));
         }
 
-        list.AddRange(type.Interfaces.Select(TypeName));
+        // Records implement IEquatable<Self> implicitly; listing it is noise.
+        list.AddRange(type.Interfaces.Where(i => !IsRecordEquatable(type, i)).Select(TypeName));
         return list;
     }
 
+    public static bool IsRecordEquatable(INamedTypeSymbol type, INamedTypeSymbol iface)
+        => type.IsRecord && iface.Name == "IEquatable" && iface.TypeArguments.Length == 1
+            && SymbolEqualityComparer.Default.Equals(iface.TypeArguments[0], type);
+
     /// <summary>Roslyn documentation comment ID: a stable handle callers can pass back in, e.g. <c>M:Ns.Type.Method(System.String)</c>.</summary>
     public static string Id(ISymbol symbol)
-        => DocumentationCommentId.CreateDeclarationId(symbol.OriginalDefinition) ?? symbol.ToDisplayString();
+    {
+        var id = DocumentationCommentId.CreateDeclarationId(symbol.OriginalDefinition) ?? symbol.ToDisplayString();
+        // Roslyn appends "~ReturnType" to method ids; it's only needed to tell conversion operators apart.
+        var tilde = id.IndexOf('~', StringComparison.Ordinal);
+        return tilde > 0 && symbol is not IMethodSymbol { MethodKind: MethodKind.Conversion } ? id[..tilde] : id;
+    }
 
     /// <summary>One-word kind label.</summary>
     public static string Kind(ISymbol symbol) => symbol switch

@@ -1,0 +1,20 @@
+// src/Shop.Application/OrderService.cs:19-37
+public async Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
+{
+    var errors = validator.Validate(request);
+    if (errors.Count > 0)
+        throw new InvalidOperationException(string.Join(" ", errors));
+
+    foreach (var line in request.Lines)
+    {
+        if (!await inventory.ReserveAsync(line.Sku, line.Quantity, ct))
+            throw new InvalidOperationException($"Out of stock: {line.Sku}");
+    }
+
+    var order = new Order { CustomerId = request.CustomerId, DiscountCode = request.DiscountCode };
+    order.Lines.AddRange(request.Lines);
+    _ = DiscountPolicies.FromCode(order.DiscountCode).Apply(order.Subtotal);
+    order.MarkPlaced();
+    await repository.AddAsync(order, ct);
+    return order;
+}

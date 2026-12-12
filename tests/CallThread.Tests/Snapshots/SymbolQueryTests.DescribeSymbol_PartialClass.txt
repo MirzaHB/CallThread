@@ -1,0 +1,13 @@
+public sealed class Order
+id: T:Shop.Domain.Orders.Order
+in Shop.Domain · src/Shop.Domain/Orders/Order.cs:4, src/Shop.Domain/Orders/Order.Status.cs:5
+summary: A customer order made of one or more lines.
+members (8):
+  :6    public Guid Id { get; init; }
+  :7    public string CustomerId { get; init; }
+  :8    public List<OrderLine> Lines { get; }
+  :9    public string? DiscountCode { get; set; }
+  :12   public decimal Subtotal { get; }
+  Order.Status.cs:7 public OrderStatus Status { get; private set; }
+  Order.Status.cs:9 public void MarkPlaced()
+  Order.Status.cs:11 public void Cancel(string reason)

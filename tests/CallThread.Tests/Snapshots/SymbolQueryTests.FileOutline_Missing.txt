@@ -1,0 +1,1 @@
+No C# file 'OrderServic.cs' in the solution. Similar: src/Shop.Application/OrderService.cs, tests/Shop.Tests/OrderServiceTests.cs

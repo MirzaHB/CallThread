@@ -1,0 +1,8 @@
+// src/Shop.Domain/Orders/IOrderValidator.cs:12-18
+public IReadOnlyList<string> Validate(OrderRequest request)
+{
+    var errors = new List<string>();
+    if (string.IsNullOrWhiteSpace(request.CustomerId)) errors.Add("CustomerId is required.");
+    if (request.Lines.Count == 0) errors.Add("At least one line is required.");
+    return errors;
+}

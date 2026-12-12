@@ -1,0 +1,4 @@
+No symbol named 'OrderServce' in the solution.
+Similar:
+  interface T:Shop.Application.IOrderService  src/Shop.Application/OrderService.cs:6
+  class T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:14

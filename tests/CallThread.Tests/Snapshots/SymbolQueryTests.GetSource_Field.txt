@@ -1,0 +1,2 @@
+// src/Shop.Infrastructure/InMemoryOrderRepository.cs:8-8
+private readonly ConcurrentDictionary<Guid, Order> _orders = new();

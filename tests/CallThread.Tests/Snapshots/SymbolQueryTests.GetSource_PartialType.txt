@@ -1,0 +1,20 @@
+// src/Shop.Domain/Orders/Order.Status.cs:5-12
+public sealed partial class Order
+{
+    public OrderStatus Status { get; private set; } = OrderStatus.Pending;
+
+    public void MarkPlaced() => Status = OrderStatus.Placed;
+
+    public void Cancel(string reason) => Status = OrderStatus.Cancelled;
+}
+// src/Shop.Domain/Orders/Order.cs:4-13
+public sealed partial class Order
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public string CustomerId { get; init; } = "";
+    public List<OrderLine> Lines { get; } = new();
+    public string? DiscountCode { get; set; }
+
+    /// <summary>Sum of all line totals before discounts.</summary>
+    public decimal Subtotal => Lines.Sum(l => l.Total);
+}

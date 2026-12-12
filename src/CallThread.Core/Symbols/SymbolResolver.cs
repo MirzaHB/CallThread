@@ -53,7 +53,17 @@ public static partial class SymbolResolver
 
         var fuzzy = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(view.Solution, name, SymbolFilter.TypeAndMember, ct)
             .ConfigureAwait(false);
-        return new([], Order(Dedupe(fuzzy)).Take(8).ToList());
+        var suggestions = Dedupe(fuzzy);
+        if (suggestions.Count == 0)
+        {
+            // Typos: "OrderServce" → names within a small edit distance.
+            var maxDistance = Math.Max(1, name.Length / 4);
+            var close = await SymbolFinder.FindSourceDeclarationsAsync(
+                view.Solution, n => EditDistance(n, name) <= maxDistance, SymbolFilter.TypeAndMember, ct).ConfigureAwait(false);
+            suggestions = Dedupe(close);
+        }
+
+        return new([], Order(suggestions).Take(8).ToList());
     }
 
     /// <summary>Exact documentation ID lookup across all compilations; prefers the definition in source.</summary>
@@ -167,6 +177,27 @@ public static partial class SymbolResolver
     {
         var types = symbols.Where(s => s is INamedTypeSymbol).ToList();
         return types.Count > 0 && types.Count < symbols.Count ? types : symbols;
+    }
+
+    private static int EditDistance(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 3) return int.MaxValue;
+        var prev = new int[b.Length + 1];
+        var cur = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) prev[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var cost = char.ToUpperInvariant(a[i - 1]) == char.ToUpperInvariant(b[j - 1]) ? 0 : 1;
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+
+            (prev, cur) = (cur, prev);
+        }
+
+        return prev[b.Length];
     }
 
     public static List<ISymbol> Dedupe(IEnumerable<ISymbol> symbols)

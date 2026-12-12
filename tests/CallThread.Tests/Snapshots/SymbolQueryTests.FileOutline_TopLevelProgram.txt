@@ -1,0 +1,2 @@
+src/Shop.Api/Program.cs  (Shop.Api)
+   6 (top-level statements)

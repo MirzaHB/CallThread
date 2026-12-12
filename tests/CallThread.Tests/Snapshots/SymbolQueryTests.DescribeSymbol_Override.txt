@@ -1,0 +1,5 @@
+public override string Describe()
+id: M:Shop.Domain.Pricing.LoyaltyDiscount.Describe
+in Shop.Domain · src/Shop.Domain/Pricing/DiscountPolicy.cs:22
+member of class LoyaltyDiscount
+overrides: PercentageDiscount.Describe

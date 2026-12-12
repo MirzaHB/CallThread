@@ -1,0 +1,4 @@
+public void Cancel(string reason)
+id: M:Shop.Domain.Orders.Order.Cancel(System.String)
+in Shop.Domain · src/Shop.Domain/Orders/Order.Status.cs:11
+member of class Order

@@ -1,0 +1,2 @@
+// src/Shop.Domain/Pricing/DiscountPolicy.cs:22-22
+public override string Describe() => "Loyalty 5%";

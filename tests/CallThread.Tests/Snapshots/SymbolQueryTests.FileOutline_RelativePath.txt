@@ -1,0 +1,8 @@
+src/Shop.Application/OrderService.cs  (Shop.Application)
+namespace Shop.Application
+   6   public interface IOrderService
+   9     Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
+  11     Task<Order?> GetAsync(Guid id, CancellationToken ct = default)
+  14   public sealed class OrderService(IOrderRepository repository, IOrderValidator validator, IInventoryClient inventory) : IOrderService
+  19     public Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)
+  39     public Task<Order?> GetAsync(Guid id, CancellationToken ct = default)

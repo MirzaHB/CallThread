@@ -1,0 +1,4 @@
+'Describe' matches 3 symbols. Call again with one of these ids:
+  method M:Shop.Domain.Pricing.DiscountPolicy.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:8
+  method M:Shop.Domain.Pricing.LoyaltyDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:22
+  method M:Shop.Domain.Pricing.PercentageDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:17
