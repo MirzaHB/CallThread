@@ -99,8 +99,27 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `ef_model` | EF Core model from source: DbContexts, entities, DbSets, keys, tables, owned types and navigations (`Lines →* OrderLine`) |
 | `trace_flow` | What happens when a feature runs, as one call tree from an endpoint (`POST /api/orders`), method or message type: interface calls resolved to the class DI registers, `Send`/`Publish` followed into handlers, EF Core access and outgoing HTTP calls tagged |
 | `feature_map` | One-call orientation for a feature keyword (`Orders`): its endpoints, messages and handlers, DI services, EF entities, other types, and who calls what |
+| `change_impact` | What a git change could break: maps the diff to the symbols it changed (added, removed, modified, signature changed) and walks up to the endpoints, handlers and hosted services that reach them, and down to callees, DI implementations and EF entities |
 
 The roadmap (DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
+
+### `change_impact`
+
+Run it before committing or reviewing a branch. Arguments:
+
+- `scope`: `working` (default, the working tree and untracked files against HEAD), `staged` (the index against HEAD) or `branch` (the branch against its merge base with `base`, which defaults to the upstream, then `origin/HEAD`, then `main`).
+- `changes`: instead of asking git, pass the changed files and hunks yourself (`[{path, status, oldPath?, hunks:[{oldStart, oldLines, newStart, newLines}]}]`).
+- `depth` (4), `calleeDepth` (1), `maxNodes` (200), `includeTests` (false).
+- `format`: `text` (default) is a compact tree per changed symbol; `json` returns the impact graph as structured content and as text, following the schema in the VS Code extension's contract (`schemaVersion` 1).
+
+Files that are not C#, build output, or changes to usings, comments and whitespace only are listed as not mapped instead of failing. Git is only read, never written.
+
+```
+change_impact · working vs HEAD (f8c1269) · 1 changed symbol · 5 entry points · 0 entities
+modified OrderService.PlaceAsync  +1  src/Shop.Application/OrderService.cs:22
+  ← PlaceOrderHandler.Handle [handler], POST /api/orders, POST /api/orders/{id:guid}/reorder [auth], POST /api/quick-buy, RecurringOrderJob.ExecuteAsync [hosted]
+  affects 4: IOrderService.PlaceAsync, OrdersController.Create, OrdersController.Reorder, QuickBuyEndpoint.Handle
+```
 
 ## Development
 

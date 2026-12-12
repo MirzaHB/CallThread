@@ -1,0 +1,5 @@
+change_impact · working vs HEAD (<commit>) · 2 changed symbols · 0 entry points · 0 entities
+added    OrderService.Count  +1  src/Shop.Application/OrderService.cs:43  [public-api]
+  ← nothing in the solution uses it
+removed  Order.Cancel  −1  src/Shop.Domain/Orders/Order.Status.cs:11  [public-api]
+  ← nothing in the solution uses it

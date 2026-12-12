@@ -29,6 +29,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Does it compile after my edit? | `diagnostics` (narrow with `file=` or `project=`) |
 | Which code handles `GET /api/orders/42`? What HTTP API does this service expose? | `endpoints` (filter with a verb + URL or a route fragment) |
 | What entities/tables are there and how do they relate? | `ef_model` (filter with `entity=` or `context=`) |
+| What might my change break? Which endpoints/jobs does this diff reach? (before committing or reviewing a branch) | `change_impact` (`scope=working\|staged\|branch`) |
 
 ## How to use it well
 

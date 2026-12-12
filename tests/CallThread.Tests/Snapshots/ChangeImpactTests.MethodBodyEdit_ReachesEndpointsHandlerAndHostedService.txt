@@ -1,0 +1,6 @@
+change_impact · working vs HEAD (<commit>) · 1 changed symbol · 5 entry points · 0 entities
+modified OrderService.PlaceAsync  +1  src/Shop.Application/OrderService.cs:22
+  ← PlaceOrderHandler.Handle [handler], POST /api/orders, POST /api/orders/{id:guid}/reorder [auth], POST /api/quick-buy, RecurringOrderJob.ExecuteAsync [hosted]
+  affects 4: IOrderService.PlaceAsync, OrdersController.Create, OrdersController.Reorder, QuickBuyEndpoint.Handle
+  uses: IPublisher.Publish<TNotification>, IInventoryClient.ReserveAsync, OrderPlaced.ctor, IOrderRepository.AddAsync, IOrderValidator.Validate, Order.ctor, +4 more
+1 user in test projects hidden; pass includeTests=true to include.

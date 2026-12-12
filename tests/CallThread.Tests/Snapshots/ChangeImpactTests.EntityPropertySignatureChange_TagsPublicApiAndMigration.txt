@@ -1,0 +1,6 @@
+change_impact · working vs HEAD (<commit>) · 1 changed symbol · 5 entry points · 1 entity
+modified Order.DiscountCode  +1 −1  src/Shop.Domain/Orders/Order.cs:10  [signature changed, public-api, migration?]
+  ← PlaceOrderHandler.Handle [handler], POST /api/orders, POST /api/orders/{id:guid}/reorder [auth], POST /api/quick-buy, RecurringOrderJob.ExecuteAsync [hosted]
+  affects 5: OrderService.PlaceAsync, IOrderService.PlaceAsync, OrdersController.Create, OrdersController.Reorder, QuickBuyEndpoint.Handle
+  uses: Order [entity]
+1 user in test projects hidden; pass includeTests=true to include.
