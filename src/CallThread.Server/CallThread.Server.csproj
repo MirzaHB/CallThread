@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>callthread</AssemblyName>
+    <RootNamespace>CallThread.Server</RootNamespace>
+
+    <!-- dotnet tool / MCP server packaging -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>callthread</ToolCommandName>
+    <PackageId>CallThread</PackageId>
+    <PackageType>McpServer</PackageType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>mcp;roslyn;csharp;claude;code-analysis</PackageTags>
+    <Description>Local MCP server that answers questions about C# solutions (symbols, references, implementations, structure) using Roslyn, so AI assistants spend fewer tokens reading code.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CallThread.Core\CallThread.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include=".mcp\server.json" Pack="true" PackagePath="\.mcp\" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CallThread.Core/CallThread.Core.csproj" />
+    <Project Path="src/CallThread.Server/CallThread.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CallThread.Tests/CallThread.Tests.csproj" />
+  </Folder>
+</Solution>

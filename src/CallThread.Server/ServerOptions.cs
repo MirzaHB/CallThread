@@ -1,0 +1,41 @@
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using CallThread.Core.Workspace;
+
+namespace CallThread.Server;
+
+/// <summary>Command-line / environment settings. Env vars use the CALLTHREAD_ prefix (e.g. CALLTHREAD_SOLUTION).</summary>
+internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLevel)
+{
+    public static readonly Dictionary<string, string> SwitchMappings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["-s"] = "solution",
+        ["--solution"] = "solution",
+        ["--max-output"] = "maxOutput",
+        ["--log-level"] = "logLevel",
+    };
+
+    public static string Version { get; } =
+        typeof(ServerOptions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? "0.0.0";
+
+    public const string Instructions =
+        "CallThread answers questions about the C# solution in this folder using the compiler (Roslyn), " +
+        "so results are exact and much smaller than reading files. Prefer it over grep/reading files for: " +
+        "where a type or member is defined, who references or calls it, what implements an interface or overrides a member, " +
+        "a type's members and signatures, a file's structure, and how projects depend on each other. " +
+        "Symbols can be passed as simple names (OrderService), qualified names (OrderService.PlaceAsync) or the exact ids " +
+        "these tools print (e.g. M:Shop.OrderService.PlaceAsync(Shop.OrderRequest)); reuse printed ids in follow-up calls. " +
+        "Use get_source to read just one member's code instead of the whole file. Paths are relative to the solution folder.";
+
+    public static ServerOptions Bind(IConfiguration config)
+    {
+        var workspace = new WorkspaceOptions { SolutionPath = config["solution"] };
+        if (int.TryParse(config["maxOutput"], out var max) && max >= 1000)
+            workspace.MaxOutputChars = max;
+
+        var level = Enum.TryParse<LogLevel>(config["logLevel"], ignoreCase: true, out var parsed) ? parsed : LogLevel.Information;
+        return new ServerOptions(workspace, level);
+    }
+}

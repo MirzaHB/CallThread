@@ -1,0 +1,11 @@
+5 projects in dependency order (→ = references)
+Shop.Domain          lib   net10.0
+  src/Shop.Domain/Shop.Domain.csproj
+Shop.Application     lib   net10.0  → Shop.Domain
+  src/Shop.Application/Shop.Application.csproj
+Shop.Infrastructure  lib   net10.0  → Shop.Application, Shop.Domain
+  src/Shop.Infrastructure/Shop.Infrastructure.csproj
+Shop.Api             web   net10.0  → Shop.Application, Shop.Domain, Shop.Infrastructure
+  src/Shop.Api/Shop.Api.csproj
+Shop.Tests [test]    lib   net10.0  → Shop.Application, Shop.Domain, Shop.Infrastructure
+  tests/Shop.Tests/Shop.Tests.csproj
