@@ -1,0 +1,3 @@
+M:Shop.Domain.Pricing.DiscountPolicy.Apply(System.Decimal) — 2 overrides
+method   M:Shop.Domain.Pricing.NoDiscount.Apply(System.Decimal)  src/Shop.Domain/Pricing/DiscountPolicy.cs:27
+method   M:Shop.Domain.Pricing.PercentageDiscount.Apply(System.Decimal)  src/Shop.Domain/Pricing/DiscountPolicy.cs:15

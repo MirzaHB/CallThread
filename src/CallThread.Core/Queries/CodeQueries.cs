@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Formatting;
 using CallThread.Core.Symbols;
 using CallThread.Core.Workspace;
@@ -78,18 +79,31 @@ public sealed partial class CodeQueries(WorkspaceHost host)
     /// <summary>The enclosing member (or type) for a position, e.g. "OrdersController.Create".</summary>
     private static async Task<string> ContainerNameAsync(Document document, Location location, CancellationToken ct)
     {
+        var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
         var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-        if (model is null) return "?";
-        var symbol = model.GetEnclosingSymbol(location.SourceSpan.Start, ct);
-        while (symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction })
-            symbol = symbol.ContainingSymbol;
+        if (root is null || model is null) return "?";
 
-        return symbol switch
+        // Walk the syntax rather than asking for the enclosing symbol: a type used in a member's
+        // signature (return type, parameter) belongs to that member, not to its containing type.
+        for (var node = root.FindToken(location.SourceSpan.Start).Parent; node is not null; node = node.Parent)
         {
-            null => "?",
-            IMethodSymbol { Name: WellKnownMemberNames.TopLevelStatementsEntryPointMethodName } => "(top-level statements)",
-            INamespaceSymbol ns => ns.IsGlobalNamespace ? "(global)" : ns.ToDisplayString(),
-            _ => SymbolText.MemberName(symbol),
-        };
+            switch (node)
+            {
+                case GlobalStatementSyntax:
+                    return "(top-level statements)";
+                case BaseNamespaceDeclarationSyntax ns:
+                    return ns.Name.ToString();
+            }
+
+            var symbol = node switch
+            {
+                BaseFieldDeclarationSyntax field => model.GetDeclaredSymbol(field.Declaration.Variables[0], ct),
+                MemberDeclarationSyntax member => model.GetDeclaredSymbol(member, ct),
+                _ => null,
+            };
+            if (symbol is not null) return SymbolText.MemberName(symbol);
+        }
+
+        return "(file scope)";
     }
 }

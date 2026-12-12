@@ -1,0 +1,8 @@
+P:Shop.Domain.Orders.Order.Status — 3 refs in 2 files
+Shop.Domain (2)
+  src/Shop.Domain/Orders/Order.Status.cs
+    9    Order.MarkPlaced
+    11   Order.Cancel
+Shop.Tests [test] (1)
+  tests/Shop.Tests/OrderServiceTests.cs
+    18   OrderServiceTests.PlaceAsync_StoresOrder

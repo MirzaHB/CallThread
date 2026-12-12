@@ -1,0 +1,1 @@
+T:Shop.Application.OrderService is sealed; nothing can derive from it.

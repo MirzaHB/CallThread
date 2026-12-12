@@ -1,0 +1,4 @@
+T:Shop.Domain.Pricing.DiscountPolicy — 3 derived classes
+class    T:Shop.Domain.Pricing.LoyaltyDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:20  : PercentageDiscount
+class    T:Shop.Domain.Pricing.NoDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:25  : DiscountPolicy
+class    T:Shop.Domain.Pricing.PercentageDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:11  : DiscountPolicy

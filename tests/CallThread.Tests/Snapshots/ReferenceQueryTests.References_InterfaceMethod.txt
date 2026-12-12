@@ -1,0 +1,10 @@
+M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken) — 5 refs in 4 files
+Shop.Api (4)
+  src/Shop.Api/Controllers/OrdersController.cs
+    14   OrdersController.Create
+    30   OrdersController.Reorder
+  src/Shop.Api/QuickBuyEndpoint.cs
+    10   QuickBuyEndpoint.Handle
+  src/Shop.Api/RecurringOrderJob.cs
+    12   RecurringOrderJob.ExecuteAsync
+Shop.Tests [test] (1) hidden; pass includeTests=true to list.
