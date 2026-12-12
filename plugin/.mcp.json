@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "callthread": {
+      "command": "dnx",
+      "args": ["CallThread", "--yes", "--", "--solution", "${CLAUDE_PROJECT_DIR}"]
+    }
+  }
+}

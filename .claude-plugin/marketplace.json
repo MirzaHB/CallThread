@@ -1,0 +1,17 @@
+{
+  "name": "callthread",
+  "owner": {
+    "name": "MirzaHB",
+    "url": "https://github.com/MirzaHB"
+  },
+  "description": "CallThread: a local Roslyn-powered MCP server and skill for navigating C# solutions with fewer tokens.",
+  "plugins": [
+    {
+      "name": "callthread",
+      "source": "./plugin",
+      "description": "Compiler-accurate answers about C# solutions via a local Roslyn MCP server.",
+      "category": "development",
+      "tags": ["csharp", "dotnet", "roslyn", "mcp"]
+    }
+  ]
+}

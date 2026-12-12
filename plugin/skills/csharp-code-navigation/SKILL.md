@@ -1,0 +1,36 @@
+---
+name: csharp-code-navigation
+description: Use for questions about C#/.NET code structure — where a type or member is defined, who calls or references it, what implements an interface, a class's members, a file's outline, how projects depend on each other. Prefer the callthread MCP tools over grep and reading whole files.
+---
+
+# Navigating C# code with CallThread
+
+The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn). Its answers are exact (no grep false positives, no missed usages through interfaces) and much smaller than the files they summarize. Use it first for structural questions; read files only for the code you then need to change.
+
+## Which tool for which question
+
+| Question | Tool |
+| --- | --- |
+| Is the solution loaded? Any load errors? | `workspace_status` |
+| What projects exist and how do they reference each other? | `project_graph` |
+| Where is `X` defined? (partial or fuzzy names are fine) | `find_symbol` |
+| What does type/member `X` look like (signature, docs, members, base types)? | `describe_symbol` |
+| What's in this file, without reading it? | `file_outline` |
+| Show me the code of just this one method/type | `get_source` |
+| Who uses / calls `X`? | `find_references` |
+| What implements this interface, overrides this method, derives from this class? | `find_implementations` |
+
+## How to use it well
+
+- **Reuse ids.** Every result line includes an id like `M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)`. Pass that id back to the next tool instead of a name; it is unambiguous.
+- **Names work too.** `OrderService`, `OrderService.PlaceAsync`, or `PlaceAsync(OrderRequest)` are accepted. If a name is ambiguous the tool lists candidates with ids; pick one and call again.
+- **Read less.** Prefer `describe_symbol` or `file_outline` over opening a file, and `get_source` over reading a whole file when you need one member's body.
+- **Trace interfaces properly.** `find_references` on an implementation also reports calls made through the interface it implements, and `find_implementations` resolves interface members to concrete code. Don't grep for method names to do this.
+- **Respect truncation notes.** When a result says lines were omitted, narrow the query (a `project` filter, a more specific symbol) rather than asking for everything.
+- **Paths** in results are relative to the solution folder and include line numbers (`src/Shop.Api/Program.cs:12`), ready to open with the file tools.
+
+## When to fall back to grep / reading files
+
+- Text that isn't C# symbols: string literals, config files (`appsettings.json`), comments, `.razor`/`.cshtml` markup, SQL.
+- When `workspace_status` reports the solution failed to load (often fixed by running `dotnet restore`), or when a project shows load errors.
+- After large edits made in this session: results reflect the files as loaded when the server started. If something you just added isn't found, read the file directly.

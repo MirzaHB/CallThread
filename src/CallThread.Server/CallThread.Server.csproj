@@ -11,6 +11,10 @@
     <PackageType>McpServer</PackageType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>mcp;roslyn;csharp;claude;code-analysis</PackageTags>
+    <!-- Roslyn ships localized resources for ~13 languages; tool output is English only. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PackageProjectUrl>https://github.com/MirzaHB/CallThread</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MirzaHB/CallThread</RepositoryUrl>
     <Description>Local MCP server that answers questions about C# solutions (symbols, references, implementations, structure) using Roslyn, so AI assistants spend fewer tokens reading code.</Description>
   </PropertyGroup>
   <ItemGroup>
@@ -22,6 +26,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-    <None Include=".mcp\server.json" Pack="true" PackagePath="\.mcp\" />
+    <None Include=".mcp\server.json" Pack="true" PackagePath=".mcp\server.json" />
   </ItemGroup>
 </Project>

@@ -1,1 +1,39 @@
-{}
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.MirzaHB/callthread",
+  "description": "Answers questions about C# solutions (symbols, references, implementations, project structure) using Roslyn, so AI assistants read less code.",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org",
+      "identifier": "CallThread",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--solution",
+          "description": "Path to the .sln, .slnx or .csproj to analyse (or a folder containing one). Defaults to the nearest solution above the working directory.",
+          "isRequired": false,
+          "format": "string"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "CALLTHREAD_SOLUTION",
+          "description": "Alternative to --solution: path to the .sln, .slnx or .csproj to analyse.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/MirzaHB/CallThread",
+    "source": "github"
+  }
+}

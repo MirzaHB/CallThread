@@ -1,0 +1,14 @@
+{
+  "name": "callthread",
+  "displayName": "CallThread",
+  "version": "0.1.0",
+  "description": "Compiler-accurate answers about C# solutions (symbols, references, implementations, file outlines, project graph) via a local Roslyn MCP server, so Claude reads less code.",
+  "author": {
+    "name": "MirzaHB",
+    "url": "https://github.com/MirzaHB"
+  },
+  "homepage": "https://github.com/MirzaHB/CallThread",
+  "repository": "https://github.com/MirzaHB/CallThread",
+  "license": "MIT",
+  "keywords": ["csharp", "dotnet", "roslyn", "mcp", "code-navigation"]
+}
