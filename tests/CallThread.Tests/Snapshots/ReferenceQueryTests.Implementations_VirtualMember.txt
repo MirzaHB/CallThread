@@ -1,3 +1,4 @@
 M:Shop.Domain.Pricing.DiscountPolicy.Describe — 2 overrides
-method   M:Shop.Domain.Pricing.LoyaltyDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:22
-method   M:Shop.Domain.Pricing.PercentageDiscount.Describe  src/Shop.Domain/Pricing/DiscountPolicy.cs:17
+src/Shop.Domain/Pricing/  (Shop.Domain)
+  LoyaltyDiscount.Describe  DiscountPolicy.cs:22
+  PercentageDiscount.Describe  DiscountPolicy.cs:17

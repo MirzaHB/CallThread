@@ -32,7 +32,18 @@ public sealed partial class CodeQueries
         o.Line($"{SymbolText.MemberName(target)}  {view.Format(target)}");
         if (root.Children.Count == 0)
             o.Line(state.HiddenTests > 0 ? "└─ (only called from tests)" : "└─ (no callers in the solution; entry point, framework-invoked, or unused)");
-        RenderTree(o, root);
+
+        var tree = new Output(int.MaxValue);
+        RenderTree(tree, root);
+        if (o.Length + tree.Length + 200 > Budget && state.DirectByProject.Count > 0)
+        {
+            // The tree will be cut: say up front how many direct callers there are and where.
+            o.Line($"{Output.Plural(root.Children.Count, "direct caller")}: " + string.Join(", ", state.DirectByProject
+                .OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(p => $"{p.Key} {p.Value}")) + ". Tree below is cut at the output budget; lower depth to see all of them.");
+        }
+
+        foreach (var line in tree.Lines) o.Line(line);
         if (state.HiddenTests > 0)
             o.Line($"{Output.Plural(state.HiddenTests, "caller")} in test projects hidden; pass includeTests=true to list.");
         if (state.Truncated)
@@ -49,6 +60,7 @@ public sealed partial class CodeQueries
         public int HiddenTests { get; set; }
         public bool Truncated { get; set; }
         public HashSet<string> Expanded { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> DirectByProject { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed record CallSite(ISymbol Caller, string? Via, List<Location> Locations);
@@ -73,6 +85,12 @@ public sealed partial class CodeQueries
             }
 
             state.Nodes++;
+            if (path.Count == 1 && project is not null)
+            {
+                var projectName = SolutionView.DisplayName(project);
+                state.DirectByProject[projectName] = state.DirectByProject.GetValueOrDefault(projectName) + 1;
+            }
+
             var id = SymbolText.Id(site.Caller);
             var text = $"{CallerName(site.Caller)}  {state.View.Format(location)}";
             if (site.Locations.Count > 1)

@@ -1,0 +1,12 @@
+'Describe' matches 3 symbols; answering for each:
+
+M:Shop.Domain.Pricing.DiscountPolicy.Describe — 2 overrides
+src/Shop.Domain/Pricing/  (Shop.Domain)
+  LoyaltyDiscount.Describe  DiscountPolicy.cs:22
+  PercentageDiscount.Describe  DiscountPolicy.cs:17
+
+M:Shop.Domain.Pricing.LoyaltyDiscount.Describe — 0 overrides
+
+M:Shop.Domain.Pricing.PercentageDiscount.Describe — 1 override
+src/Shop.Domain/Pricing/  (Shop.Domain)
+  LoyaltyDiscount.Describe  DiscountPolicy.cs:22

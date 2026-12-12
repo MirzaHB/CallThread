@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using CallThread.Core.Frameworks;
 
 namespace CallThread.Index;
 
@@ -21,14 +22,33 @@ public sealed class IndexWriter : IDisposable
 
     internal int EdgeRows { get; private set; }
 
-    public void AddEndpoint(string verb, string route, string? handlerId, string kind, string? file, int? line, string? tags)
-        => Run("INSERT INTO endpoints VALUES ($a, $b, $c, $d, $e, $f, $g)", verb, route, handlerId, kind, file, line, tags);
+    public void AddEndpoint(int ordinal, EndpointRow row)
+        => Run("INSERT INTO endpoints VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i)",
+            ordinal, row.Verb, row.Route, row.HandlerId, row.HandlerDisplay, row.Kind, row.Project, row.Location,
+            row.Tags.Count == 0 ? null : string.Join(',', row.Tags));
 
-    public void AddDiRegistration(string serviceId, string? implementationId, string lifetime, string kind, string? file, int? line, string? via)
-        => Run("INSERT INTO di_registrations VALUES ($a, $b, $c, $d, $e, $f, $g)", serviceId, implementationId, lifetime, kind, file, line, via);
+    public void AddDiRegistration(int ordinal, DiRow row)
+        => Run("INSERT INTO di_registrations VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j)",
+            ordinal, row.ServiceId, row.ImplementationId, row.Lifetime, row.Kind, row.Text, row.Path, row.Line, row.Project, row.Via);
 
-    public void AddMessageHandler(string messageId, string handlerId, string kind)
-        => Run("INSERT INTO message_handlers VALUES ($a, $b, $c)", messageId, handlerId, kind);
+    public void AddMessage(int ordinal, MessageRow row)
+    {
+        Run("INSERT INTO messages VALUES ($a, $b, $c, $d, $e, $f)", ordinal, row.MessageId, row.Display, row.Kind, row.Response, row.Location);
+        for (var i = 0; i < row.Handlers.Count; i++)
+        {
+            var h = row.Handlers[i];
+            Run("INSERT INTO message_handlers VALUES ($a, $b, $c, $d, $e, $f)", row.MessageId, i, h.HandlerId, h.Display, h.Location, h.IsTest ? 1 : 0);
+        }
+
+        for (var i = 0; i < row.Dispatches.Count; i++)
+        {
+            var d = row.Dispatches[i];
+            Run("INSERT INTO message_dispatches VALUES ($a, $b, $c, $d, $e)", row.MessageId, i, d.Verb, d.Caller, d.Location);
+        }
+    }
+
+    /// <summary>Stores a framework fact that isn't a row (e.g. a count) under a meta key.</summary>
+    public void SetFact(string key, string value) => SetMeta("fact." + key, value);
 
     internal void AddSymbol(string id, string kind, string name, string? containerId, string project, string file, int line, int endLine, string signature, string accessibility)
     {
@@ -93,6 +113,9 @@ public sealed class IndexWriter : IDisposable
         Run("DELETE FROM endpoints");
         Run("DELETE FROM di_registrations");
         Run("DELETE FROM message_handlers");
+        Run("DELETE FROM messages");
+        Run("DELETE FROM message_dispatches");
+        Run("DELETE FROM meta WHERE key LIKE 'fact.%'");
     }
 
     internal void SetMeta(string key, string value) => IndexStore.SetMeta(_connection, key, value, _transaction);

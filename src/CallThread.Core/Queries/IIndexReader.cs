@@ -17,4 +17,13 @@ public interface IIndexReader
 
     /// <summary>project_graph answered from the index, in the same format as the live tool.</summary>
     Task<string?> ProjectGraphAsync(int budget, CancellationToken ct);
+
+    /// <summary>endpoints answered from the index, in the same format as the live tool.</summary>
+    Task<string?> EndpointsAsync(string? filter, string? project, int limit, int budget, CancellationToken ct);
+
+    /// <summary>di_registrations (list form, no service filter) answered from the index.</summary>
+    Task<string?> DiRegistrationsAsync(string? project, int limit, int budget, CancellationToken ct);
+
+    /// <summary>message_handlers answered from the index; null when a message name can't be matched unambiguously.</summary>
+    Task<string?> MessageHandlersAsync(string? message, int limit, int budget, CancellationToken ct);
 }

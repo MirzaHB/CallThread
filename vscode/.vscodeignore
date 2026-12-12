@@ -1,0 +1,10 @@
+**
+!dist/extension.js
+!dist/webview.js
+!fixtures/sample-impact.json
+!media/icon.png
+!media/impact.svg
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE

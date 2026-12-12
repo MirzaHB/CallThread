@@ -1,0 +1,8 @@
+callers of M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)  (depth 4)
+OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:22
+5 direct callers: Shop.Api 3, Shop.Application 1, Shop.Tests 1. Tree below is cut at the output budget; lower depth to see all of them.
+├─ OrdersController.Create  src/Shop.Api/Controllers/OrdersController.cs:15  via IOrderService.PlaceAsync
+├─ OrdersController.Reorder  src/Shop.Api/Controllers/OrdersController.cs:32  via IOrderService.PlaceAsync
+├─ QuickBuyEndpoint.Handle  src/Shop.Api/QuickBuyEndpoint.cs:10  via IOrderService.PlaceAsync
+│  └─ (top-level statements)  src/Shop.Api/Program.cs:25
+… 2 more lines omitted (output budget). Lower depth or start from a deeper member.

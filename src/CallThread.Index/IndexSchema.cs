@@ -4,7 +4,7 @@ namespace CallThread.Index;
 internal static class IndexSchema
 {
     /// <summary>Stored in <c>PRAGMA user_version</c>.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const string Create = """
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -61,9 +61,33 @@ internal static class IndexSchema
             JOIN files ON files.key = e.file_key;
 
         -- Framework facts, written by IIndexContributor implementations.
-        CREATE TABLE endpoints (verb TEXT NOT NULL, route TEXT NOT NULL, handler_id TEXT, kind TEXT NOT NULL, file TEXT, line INTEGER, tags TEXT);
-        CREATE TABLE di_registrations (service_id TEXT NOT NULL, impl_id TEXT, lifetime TEXT NOT NULL, kind TEXT NOT NULL, file TEXT, line INTEGER, via TEXT);
-        CREATE TABLE message_handlers (message_id TEXT NOT NULL, handler_id TEXT NOT NULL, kind TEXT NOT NULL);
+        -- Display columns (handler_display, text, location...) hold the exact strings the live tools print,
+        -- so cold-start answers match them. "location" columns are "path:line" as printed.
+        CREATE TABLE endpoints (
+            ordinal INTEGER NOT NULL,        -- order the live tool lists them in
+            verb TEXT NOT NULL, route TEXT NOT NULL, handler_id TEXT, handler_display TEXT NOT NULL,
+            kind TEXT NOT NULL,              -- controller | minimal
+            project TEXT, location TEXT NOT NULL,
+            tags TEXT);                      -- comma separated (auth, ...)
+        CREATE TABLE di_registrations (
+            ordinal INTEGER NOT NULL,
+            service_id TEXT NOT NULL, impl_id TEXT, lifetime TEXT NOT NULL, kind TEXT NOT NULL,
+            text TEXT NOT NULL,              -- "IOrderService ⇒ OrderService" (+ "  [kind]")
+            file TEXT NOT NULL, line INTEGER NOT NULL, project TEXT, via TEXT);
+        CREATE TABLE messages (
+            ordinal INTEGER NOT NULL,
+            message_id TEXT NOT NULL, display TEXT NOT NULL,
+            kind TEXT NOT NULL,              -- request | notification | stream | message
+            response TEXT, location TEXT NOT NULL);
+        CREATE TABLE message_handlers (
+            message_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+            handler_id TEXT NOT NULL, display TEXT NOT NULL, location TEXT NOT NULL, is_test INTEGER NOT NULL);
+        CREATE TABLE message_dispatches (
+            message_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+            verb TEXT NOT NULL,              -- sent | published | streamed
+            caller TEXT NOT NULL, location TEXT NOT NULL);
+        CREATE INDEX ix_di_service ON di_registrations (service_id);
+        CREATE INDEX ix_endpoints_handler ON endpoints (handler_id);
 
         CREATE INDEX ix_symbols_name ON symbols (name COLLATE NOCASE);
         CREATE INDEX ix_symbols_id ON symbols (id);

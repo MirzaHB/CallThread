@@ -1,3 +1,5 @@
 M:Shop.Application.IInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken) — 2 implementations
-method   M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)  src/Shop.Infrastructure/HttpInventoryClient.cs:7
-method   M:Shop.Tests.OrderServiceTests.AlwaysInStock.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)  tests/Shop.Tests/OrderServiceTests.cs:12 [test]
+src/Shop.Infrastructure/  (Shop.Infrastructure)
+  HttpInventoryClient.ReserveAsync  HttpInventoryClient.cs:7
+tests/Shop.Tests/  (Shop.Tests [test])
+  OrderServiceTests.AlwaysInStock.ReserveAsync  OrderServiceTests.cs:12

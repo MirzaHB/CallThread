@@ -14,7 +14,8 @@ public sealed partial class CodeQueries
     public Task<string> TypeHierarchyAsync(string symbol, string direction = "both", CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
-        var (target, problem) = await ResolveOneAsync(view, symbol, ct).ConfigureAwait(false);
+        var (target, problem, several) = await ResolveForAnswerAsync(view, symbol, ct).ConfigureAwait(false);
+        if (several is not null) return await AnswerEachAsync(symbol, several, id => TypeHierarchyAsync(id, direction, ct)).ConfigureAwait(false);
         if (target is null) return problem!;
 
         var dir = (direction ?? "both").Trim().ToLowerInvariant();
@@ -42,6 +43,9 @@ public sealed partial class CodeQueries
 
         return o.Render("Use direction=up or down, or a more derived starting type.");
     });
+
+    /// <summary>Above this many descendants, trees become folder-grouped lists.</summary>
+    private const int WideListing = 12;
 
     private static void TypeAncestors(SolutionView view, Output o, INamedTypeSymbol type)
     {
@@ -134,6 +138,20 @@ public sealed partial class CodeQueries
             }
 
             return rootId;
+        }
+
+        if (types.Count > WideListing)
+        {
+            // Wide hierarchies (dozens of controllers or handlers) read better, and much shorter, grouped by folder.
+            o.Line(type.TypeKind == TypeKind.Interface
+                ? $"implemented/extended by ({types.Count}), by folder; \": X\" = via X, otherwise direct:"
+                : $"derived ({types.Count}), by folder; \": X\" = derives from X, otherwise directly:");
+            RenderGrouped(view, o, types.Select(t =>
+            {
+                var parent = ParentId(t);
+                return new ListedSymbol(t, parent == rootId ? "" : $"  : {SymbolText.TypeName(ids[parent])}");
+            }), "  ");
+            return;
         }
 
         var byParent = types.GroupBy(ParentId).ToDictionary(g => g.Key, g => g.OrderBy(SymbolText.Id, StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
@@ -233,6 +251,20 @@ public sealed partial class CodeQueries
         var ids = members.Select(SymbolText.Id).ToHashSet(StringComparer.Ordinal);
         var rootId = SymbolText.Id(member);
         string ParentId(ISymbol m) => Overridden(m) is { } ov && ids.Contains(SymbolText.Id(ov)) ? SymbolText.Id(ov) : rootId;
+
+        if (members.Count > WideListing)
+        {
+            o.Line(member.ContainingType?.TypeKind == TypeKind.Interface
+                ? $"implemented by ({members.Count}), by folder; \": X\" = overrides X, otherwise implements it directly:"
+                : $"overridden by ({members.Count}), by folder; \": X\" = overrides X, otherwise overrides it directly:");
+            var byId = members.ToDictionary(SymbolText.Id, m => m, StringComparer.Ordinal);
+            RenderGrouped(view, o, members.Select(m =>
+            {
+                var parent = ParentId(m);
+                return new ListedSymbol(m, parent == rootId ? "" : $"  : {SymbolText.MemberName(byId[parent])}");
+            }), "  ");
+            return;
+        }
 
         var byParent = members.GroupBy(ParentId).ToDictionary(g => g.Key, g => g.OrderBy(SymbolText.Id, StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
         var root = new TreeNode("");

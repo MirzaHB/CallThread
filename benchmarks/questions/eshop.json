@@ -1,0 +1,169 @@
+{
+  "questions": [
+    {
+      "id": "es-refs-order-getasync",
+      "category": "references",
+      "question": "Where is IOrderRepository.GetAsync called in production code?",
+      "truth": {
+        "locations": [
+          "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs:21",
+          "src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs:21",
+          "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs:24",
+          "src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs:24",
+          "src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs:24",
+          "src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs:21",
+          "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs:27",
+          "src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs:27",
+          "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs:27",
+          "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs:26",
+          "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs:27",
+          "src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs:21"
+        ],
+        "facts": ["CancelOrderCommandHandler", "ShipOrderCommandHandler", "OrderStatusChangedToPaidDomainEventHandler", "UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler"]
+      },
+      "roslyn": [
+        {"tool": "find_references", "args": {"symbol": "IOrderRepository.GetAsync"}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "[oO]rderRepository\\.GetAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["tests/"]}
+      ],
+      "notes": "The baseline is given a head start: it greps `orderRepository.GetAsync(`, betting on the field naming convention (which happens to hold here). A plain `GetAsync` grep returns 58 lines in 23 files, most of them HttpClient and other repositories. It then reads each handler to confirm the field is an IOrderRepository."
+    },
+    {
+      "id": "es-impl-integration-handlers",
+      "category": "implementations",
+      "question": "Which classes handle integration events (implement IIntegrationEventHandler<T>)?",
+      "truth": {
+        "facts": ["OrderStatusChangedToShippedIntegrationEventHandler", "OrderStartedIntegrationEventHandler", "GracePeriodConfirmedIntegrationEventHandler", "OrderPaymentSucceededIntegrationEventHandler", "ProductPriceChangedIntegrationEventHandler"]
+      },
+      "roslyn": [
+        {"tool": "find_implementations", "args": {"symbol": "IIntegrationEventHandler"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "IIntegrationEventHandler<", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: one grep suffices because file names carry the class names. CallThread resolves the bare name to the generic interface and lists the implementations grouped by folder."
+    },
+    {
+      "id": "es-hierarchy-integration-events",
+      "category": "hierarchy",
+      "question": "List every integration event type (everything deriving from IntegrationEvent).",
+      "truth": {
+        "facts": ["OrderStatusChangedToCancelledIntegrationEvent", "ProductPriceChangedIntegrationEvent", "GracePeriodConfirmedIntegrationEvent", "OrderStockRejectedIntegrationEvent", "OrderStartedIntegrationEvent"]
+      },
+      "roslyn": [
+        {"tool": "type_hierarchy", "args": {"symbol": "IntegrationEvent", "direction": "down"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": ":\\s*IntegrationEvent\\b", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: every event is a one-line `record X(...) : IntegrationEvent`, so one grep finds them all."
+    },
+    {
+      "id": "es-flow-cancel-order",
+      "category": "flow",
+      "question": "What happens when an order is cancelled through the Ordering API (PUT api/orders/cancel)?",
+      "truth": {
+        "facts": ["CancelOrderCommandHandler", "SetCancelledStatus", "OrderCancelledDomainEvent", "OrderCancelledDomainEventHandler", "OrderStatusChangedToCancelledIntegrationEvent", "DispatchDomainEventsAsync"]
+      },
+      "roslyn": [
+        {"tool": "trace_flow", "args": {"start": "PUT /api/orders/cancel"}},
+        {"tool": "trace_flow", "args": {"start": "CancelOrderCommand"}},
+        {"tool": "trace_flow", "args": {"start": "OrderCancelledDomainEvent", "depth": 2}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "\"/cancel\"", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Apis/OrdersApi.cs", "offset": 1, "limit": 50}},
+        {"tool": "Grep", "args": {"pattern": "class CancelOrderCommandHandler", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs"}},
+        {"tool": "Grep", "args": {"pattern": "INotificationHandler<OrderCancelledDomainEvent>", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs"}},
+        {"tool": "Grep", "args": {"pattern": "Task<bool> SaveEntitiesAsync", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.Infrastructure/OrderingContext.cs", "offset": 40, "limit": 30}}
+      ],
+      "notes": "eShop wraps commands in IdentifiedCommand<T, R> for idempotency. trace_flow from the endpoint fans out to every IdentifiedCommandHandler<,> and can't resolve the inner `Send(command.Command)`, and DispatchDomainEventsAsync publishes events as plain INotification, so the CallThread plan restarts trace_flow from the command and then from the domain event (both named in the earlier answers). The baseline reads only the parts of OrdersApi.cs and OrderingContext.cs it needs."
+    },
+    {
+      "id": "es-impact-update-basket",
+      "category": "impact",
+      "question": "If I change the signature of IBasketRepository.UpdateBasketAsync, what has to change, tests included?",
+      "truth": {
+        "locations": [
+          "src/Basket.API/Repositories/RedisBasketRepository.cs:34",
+          "src/Basket.API/Grpc/BasketService.cs:50",
+          "tests/Basket.FunctionalTests/RedisBasketRepositoryTests.cs:27",
+          "tests/Basket.UnitTests/BasketServiceTests.cs:72",
+          "tests/Basket.UnitTests/BasketServiceTests.cs:84",
+          "tests/Basket.UnitTests/BasketServiceTests.cs:101",
+          "tests/Basket.UnitTests/BasketServiceTests.cs:108"
+        ],
+        "facts": ["RedisBasketRepository", {"label": "BasketService.UpdateBasket", "roslyn": "BasketService.UpdateBasket", "baseline": "repository.UpdateBasketAsync(customerBasket)"}]
+      },
+      "roslyn": [
+        {"tool": "find_implementations", "args": {"symbol": "IBasketRepository.UpdateBasketAsync"}},
+        {"tool": "find_references", "args": {"symbol": "IBasketRepository.UpdateBasketAsync", "includeTests": true}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "UpdateBasketAsync", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["IBasketRepository.cs"]}
+      ],
+      "notes": "WebApp has its own unrelated BasketService.UpdateBasketAsync (a gRPC client wrapper); the baseline has to read those files to rule them out."
+    },
+    {
+      "id": "es-describe-order",
+      "category": "structure",
+      "question": "What operations does the Order aggregate (Ordering.Domain) expose?",
+      "truth": {
+        "facts": ["SetCancelledStatus", "SetPaidStatus", "AddOrderItem", "SetShippedStatus", "SetAwaitingValidationStatus"]
+      },
+      "roslyn": [
+        {"tool": "describe_symbol", "args": {"symbol": "Order"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "class Order\\b", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs"}}
+      ],
+      "notes": "`Order` is ambiguous (domain class and a query DTO); CallThread describes both in one answer."
+    },
+    {
+      "id": "es-callers-set-paid",
+      "category": "flow",
+      "question": "What chain of calls leads to an order being marked as paid (Order.SetPaidStatus)?",
+      "truth": {
+        "facts": ["SetPaidOrderStatusCommandHandler", "OrderPaymentSucceededIntegrationEventHandler"]
+      },
+      "roslyn": [
+        {"tool": "callers", "args": {"symbol": "Order.SetPaidStatus", "depth": 4}},
+        {"tool": "message_handlers", "args": {"message": "SetPaidOrderStatusCommand"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "SetPaidStatus\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs"}},
+        {"tool": "Grep", "args": {"pattern": "new SetPaidOrderStatusCommand\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderPaymentSucceededIntegrationEventHandler.cs"}}
+      ],
+      "notes": "`callers` stops at the MediatR handler; message_handlers then shows who sends the command."
+    },
+    {
+      "id": "es-project-deps",
+      "category": "structure",
+      "question": "Which projects does Ordering.API depend on, directly and transitively?",
+      "truth": {
+        "facts": ["Ordering.Domain", "Ordering.Infrastructure", "EventBusRabbitMQ", "IntegrationEventLogEF", "eShop.ServiceDefaults", "EventBus"]
+      },
+      "roslyn": [
+        {"tool": "project_graph", "args": {}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Glob", "args": {"pattern": "src/Ordering.API/*.csproj"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.API/Ordering.API.csproj"}},
+        {"tool": "Read", "args": {"file_path": "src/Ordering.Infrastructure/Ordering.Infrastructure.csproj"}},
+        {"tool": "Read", "args": {"file_path": "src/EventBusRabbitMQ/EventBusRabbitMQ.csproj"}},
+        {"tool": "Read", "args": {"file_path": "src/IntegrationEventLogEF/IntegrationEventLogEF.csproj"}}
+      ],
+      "notes": "project_graph answers for the whole solution at once (useful later, but more than this question needs)."
+    }
+  ]
+}

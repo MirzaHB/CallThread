@@ -58,17 +58,20 @@ public sealed class EndpointIndex
     /// "/api/orders/{id:guid}"). Exact and template matches come first; substring matches only when
     /// there are none.
     /// </summary>
-    public IReadOnlyList<Endpoint> Find(string query)
+    public IReadOnlyList<Endpoint> Find(string query) => FindIn(All, e => e.Verb, e => e.Route, query);
+
+    /// <summary>The matching rules of <see cref="Find"/> over any endpoint-like items (e.g. rows read from the index).</summary>
+    public static IReadOnlyList<T> FindIn<T>(IEnumerable<T> items, Func<T, string> verbOf, Func<T, string> routeOf, string query)
     {
         var (verb, route) = ParseQuery(query);
-        var candidates = All.Where(e => verb is null || VerbMatches(e.Verb, verb)).ToList();
+        var candidates = items.Where(e => verb is null || VerbMatches(verbOf(e), verb)).ToList();
         if (route is null) return candidates;
 
         var normalized = RouteText.Normalize(route);
-        var exact = candidates.Where(e => RouteText.TemplateMatches(e.Route, normalized)).ToList();
+        var exact = candidates.Where(e => RouteText.TemplateMatches(routeOf(e), normalized)).ToList();
         if (exact.Count > 0) return exact;
 
-        return candidates.Where(e => e.Route.Contains(route.Trim('/'), StringComparison.OrdinalIgnoreCase)).ToList();
+        return candidates.Where(e => routeOf(e).Contains(route.Trim('/'), StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     /// <summary>Endpoints handled by this method (compared by documentation id, so any compilation's symbol works).</summary>

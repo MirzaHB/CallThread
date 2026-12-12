@@ -1,0 +1,20 @@
+class T:Shop.Domain.Pricing.DiscountPolicy  src/Shop.Domain/Pricing/DiscountPolicy.cs:4
+derived (16), by folder; ": X" = derives from X, otherwise directly:
+  src/Shop.Domain/Pricing/  (Shop.Domain)
+    LoyaltyDiscount  DiscountPolicy.cs:20  : PercentageDiscount
+    NoDiscount  DiscountPolicy.cs:25
+    PercentageDiscount  DiscountPolicy.cs:11
+  src/Shop.Domain/Pricing/Promotions/  (Shop.Domain)
+    Promo01Discount  Promotions.cs:3  : PercentageDiscount
+    Promo02Discount  Promotions.cs:4  : PercentageDiscount
+    Promo03Discount  Promotions.cs:5  : PercentageDiscount
+    Promo04Discount  Promotions.cs:6  : PercentageDiscount
+    Promo05Discount  Promotions.cs:7  : PercentageDiscount
+    Promo06Discount  Promotions.cs:8  : PercentageDiscount
+    Promo07Discount  Promotions.cs:9  : PercentageDiscount
+    Promo08Discount  Promotions.cs:10  : PercentageDiscount
+    Promo09Discount  Promotions.cs:11  : PercentageDiscount
+    Promo10Discount  Promotions.cs:12  : PercentageDiscount
+    Promo11Discount  Promotions.cs:13  : PercentageDiscount
+    Promo12Discount  Promotions.cs:14  : PercentageDiscount
+    Promo13Discount  Promotions.cs:15  : PercentageDiscount

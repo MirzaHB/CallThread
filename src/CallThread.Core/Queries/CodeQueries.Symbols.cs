@@ -121,7 +121,8 @@ public sealed partial class CodeQueries
     public Task<string> DescribeSymbolAsync(string symbol, string members = "public", CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
-        var (target, problem) = await ResolveOneAsync(view, symbol, ct).ConfigureAwait(false);
+        var (target, problem, several) = await ResolveForAnswerAsync(view, symbol, ct).ConfigureAwait(false);
+        if (several is not null) return await AnswerEachAsync(symbol, several, id => DescribeSymbolAsync(id, members, ct)).ConfigureAwait(false);
         if (target is null) return problem!;
 
         members = (members ?? "public").Trim().ToLowerInvariant();

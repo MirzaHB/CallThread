@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using CallThread.Core.Formatting;
+using CallThread.Core.Frameworks;
 using CallThread.Core.Queries;
 
 namespace CallThread.Index;
@@ -144,6 +145,148 @@ public sealed class IndexReader(IndexStore store) : IIndexReader
 
         return Task.FromResult<string?>(o.Render());
     }
+
+    public Task<string?> EndpointsAsync(string? filter, string? project, int limit, int budget, CancellationToken ct)
+    {
+        using var connection = store.OpenForRead();
+        if (connection is null) return Task.FromResult<string?>(null);
+
+        var rows = new List<EndpointRow>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT verb, route, handler_id, handler_display, kind, location, project, tags FROM endpoints ORDER BY ordinal";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                rows.Add(new EndpointRow(
+                    reader.GetString(0), reader.GetString(1), NullableString(reader, 2), reader.GetString(3), reader.GetString(4),
+                    reader.GetString(5), NullableString(reader, 6),
+                    NullableString(reader, 7)?.Split(',') ?? []));
+            }
+        }
+
+        IReadOnlyList<EndpointRow> list = string.IsNullOrWhiteSpace(filter) ? rows : FrameworkRows.Filter(rows, filter);
+        if (!string.IsNullOrWhiteSpace(project))
+        {
+            if (CanonicalProject(connection, project) is not { } name) return Task.FromResult<string?>(null);
+            list = list.Where(r => r.Project == name).ToList();
+        }
+
+        var conventional = int.TryParse(IndexStore.GetMeta(connection, "fact.endpoints.conventional"), CultureInfo.InvariantCulture, out var c) ? c : 0;
+        return Task.FromResult<string?>(FrameworkRows.RenderEndpoints(list, rows.Count, conventional, filter, limit, budget));
+    }
+
+    public Task<string?> DiRegistrationsAsync(string? project, int limit, int budget, CancellationToken ct)
+    {
+        using var connection = store.OpenForRead();
+        if (connection is null) return Task.FromResult<string?>(null);
+
+        string? projectName = null;
+        if (!string.IsNullOrWhiteSpace(project) && (projectName = CanonicalProject(connection, project)) is null)
+            return Task.FromResult<string?>(null);
+
+        var rows = new List<DiRow>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT service_id, impl_id, lifetime, kind, text, file, line, project, via FROM di_registrations
+                WHERE $project IS NULL OR project = $project ORDER BY ordinal
+                """;
+            cmd.Parameters.AddWithValue("$project", (object?)projectName ?? DBNull.Value);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                rows.Add(new DiRow(
+                    reader.GetString(0), NullableString(reader, 1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+                    reader.GetString(5), reader.GetInt32(6), NullableString(reader, 7), NullableString(reader, 8)));
+            }
+        }
+
+        return Task.FromResult<string?>(FrameworkRows.RenderRegistrations(rows, projectName, limit, budget));
+    }
+
+    public Task<string?> MessageHandlersAsync(string? message, int limit, int budget, CancellationToken ct)
+    {
+        using var connection = store.OpenForRead();
+        if (connection is null) return Task.FromResult<string?>(null);
+
+        var messages = new List<(string Id, string Display, string Kind, string? Response, string Location)>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT message_id, display, kind, response, location FROM messages ORDER BY ordinal";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                messages.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), NullableString(reader, 3), reader.GetString(4)));
+        }
+
+        var handlers = ReadGrouped(connection, "SELECT message_id, handler_id, display, location, is_test FROM message_handlers ORDER BY message_id, ordinal",
+            r => new MessageHandlerRow(r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4) == 1));
+        var dispatches = ReadGrouped(connection, "SELECT message_id, verb, caller, location FROM message_dispatches ORDER BY message_id, ordinal",
+            r => new MessageDispatchRow(r.GetString(1), r.GetString(2), r.GetString(3)));
+
+        var rows = messages.Select(m => new MessageRow(
+                m.Id, m.Display, m.Kind, m.Response, m.Location,
+                handlers.GetValueOrDefault(m.Id) ?? [], dispatches.GetValueOrDefault(m.Id) ?? []))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            // Only answer when the name picks out messages unambiguously; otherwise wait for the live resolver.
+            var name = message.Trim();
+            var byMessage = rows.Where(r => NameMatches(r.MessageId, r.Display, name)).ToList();
+            var byHandler = rows.Where(r => r.Handlers.Any(h => NameMatches(h.HandlerId, null, name))).ToList();
+            List<MessageRow> picked = byMessage.Count == 1 && byHandler.Count == 0 ? byMessage
+                : byMessage.Count == 0 && byHandler.Count > 0 ? byHandler
+                : [];
+            if (picked.Count == 0) return Task.FromResult<string?>(null);
+            return Task.FromResult<string?>(FrameworkRows.RenderMessages(picked, 0, forOneMessage: true, limit, budget));
+        }
+
+        var handlerCount = int.TryParse(IndexStore.GetMeta(connection, "fact.messages.handlers"), CultureInfo.InvariantCulture, out var n) ? n : 0;
+        return Task.FromResult<string?>(FrameworkRows.RenderMessages(rows, handlerCount, forOneMessage: false, limit, budget));
+    }
+
+    /// <summary>Matches a type by documentation id, full name, simple name or display ("IRepository&lt;T&gt;").</summary>
+    private static bool NameMatches(string id, string? display, string query)
+    {
+        if (string.Equals(id, query, StringComparison.Ordinal)) return true;
+        if (display is not null && string.Equals(display, query, StringComparison.OrdinalIgnoreCase)) return true;
+        var full = id.Length > 2 && id[1] == ':' ? id[2..] : id;
+        var tick = full.IndexOf('`', StringComparison.Ordinal);
+        if (tick >= 0) full = full[..tick];
+        var q = query;
+        var angle = q.IndexOf('<', StringComparison.Ordinal);
+        if (angle >= 0) q = q[..angle];
+        return string.Equals(full, q, StringComparison.OrdinalIgnoreCase)
+            || full.EndsWith("." + q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Dictionary<string, List<T>> ReadGrouped<T>(SqliteConnection connection, string sql, Func<SqliteDataReader, T> map)
+    {
+        var result = new Dictionary<string, List<T>>(StringComparer.Ordinal);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var key = reader.GetString(0);
+            if (!result.TryGetValue(key, out var list)) result[key] = list = [];
+            list.Add(map(reader));
+        }
+
+        return result;
+    }
+
+    /// <summary>The project's display name as stored, matched case-insensitively; null when unknown.</summary>
+    private static string? CanonicalProject(SqliteConnection connection, string name)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT name FROM projects WHERE name = $name COLLATE NOCASE LIMIT 1";
+        cmd.Parameters.AddWithValue("$name", name.Trim());
+        return cmd.ExecuteScalar() as string;
+    }
+
+    private static string? NullableString(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
     private static DateTimeOffset? ReadBuiltAt(SqliteConnection connection)
         => IndexStore.GetMeta(connection, "built_at") is { } text

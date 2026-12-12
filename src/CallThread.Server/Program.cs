@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using CallThread.Core.Queries;
 using CallThread.Core.Workspace;
 using CallThread.Index;
+using CallThread.Index.Contributors;
 using CallThread.Server;
 
 // Build an empty host on purpose: the default builder would read appsettings.json from the
@@ -30,6 +31,10 @@ if (options.Index.Enabled)
     builder.Services.AddSingleton(sp => new IndexStore(
         options.Index.Path ?? IndexOptions.DefaultPath(sp.GetRequiredService<WorkspaceHost>().RootDirectory)));
     builder.Services.AddSingleton<IIndexReader, IndexReader>();
+    // Framework facts (endpoints, DI registrations, messages) so those tools can answer from the index too.
+    builder.Services.AddSingleton<IIndexContributor, EndpointContributor>();
+    builder.Services.AddSingleton<IIndexContributor, DiContributor>();
+    builder.Services.AddSingleton<IIndexContributor, MessageHandlerContributor>();
     builder.Services.AddSingleton(sp => new IndexBuilder(sp.GetRequiredService<IndexStore>(), sp.GetServices<IIndexContributor>()));
     builder.Services.AddSingleton<IndexService>();
 }

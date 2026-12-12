@@ -1,2 +1,3 @@
 T:Shop.Application.IOrderService — 1 implementation
-class    T:Shop.Application.OrderService  src/Shop.Application/OrderService.cs:16
+src/Shop.Application/  (Shop.Application)
+  OrderService.cs:16

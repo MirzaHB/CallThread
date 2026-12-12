@@ -25,10 +25,12 @@ public sealed partial class CodeQueries
         string? project = null,
         bool showCode = false,
         int limit = 200,
+        bool compact = false,
         CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
-        var (target, problem) = await ResolveOneAsync(view, symbol, ct).ConfigureAwait(false);
+        var (target, problem, several) = await ResolveForAnswerAsync(view, symbol, ct).ConfigureAwait(false);
+        if (several is not null) return await AnswerEachAsync(symbol, several, id => FindReferencesAsync(id, includeTests, project, showCode, limit, compact, ct)).ConfigureAwait(false);
         if (target is null) return problem!;
 
         Project? projectFilter = null;
@@ -92,44 +94,104 @@ public sealed partial class CodeQueries
 
         o.Line($"{targetId} — {Output.Plural(all.Count, "ref")} in {Output.Plural(fileCount, "file")}");
 
-        var hiddenTests = new List<(string Project, int Count)>();
+        // Render each project's block first, then decide how much fits.
+        var blocks = new List<(string Name, bool IsTest, int Count, int Files, List<string> Lines)>();
         var shown = 0;
-        var truncated = 0;
+        var overLimit = 0;
         foreach (var group in all.GroupBy(h => h.ProjectName).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
             var isTest = group.First().IsTest;
-            if (isTest && !includeTests)
+            var files = group.GroupBy(h => h.Path).OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
+            var lines = new List<string> { $"{group.Key}{(isTest ? " [test]" : "")} ({group.Count()})" };
+            if (!isTest || includeTests)
             {
-                hiddenTests.Add((group.Key, group.Count()));
-                continue;
-            }
-
-            o.Line($"{group.Key}{(isTest ? " [test]" : "")} ({group.Count()})");
-            foreach (var file in group.GroupBy(h => h.Path).OrderBy(f => f.Key, StringComparer.Ordinal))
-            {
-                o.Line($"  {file.Key}");
-                foreach (var hit in file.OrderBy(h => h.Start))
+                foreach (var file in files)
                 {
-                    if (shown >= limit)
+                    var fileHits = file.OrderBy(h => h.Start).ToList();
+                    var take = Math.Max(0, Math.Min(fileHits.Count, limit - shown));
+                    overLimit += fileHits.Count - take;
+                    shown += take;
+                    if (take == 0) continue;
+                    if (compact)
                     {
-                        truncated++;
+                        var numbers = string.Join(", ", fileHits.Take(take).Select(h => h.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) + (h.Candidate ? "?" : "")).Distinct(StringComparer.Ordinal));
+                        lines.Add($"  {file.Key}: {numbers}");
                         continue;
                     }
 
-                    shown++;
-                    var line = $"    {Output.Pad(hit.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), 5)}{hit.Container}";
-                    if (hit.Via is not null) line += $"  (via {hit.Via})";
-                    if (hit.Candidate) line += "  (candidate)";
-                    if (showCode && hit.Code.Length > 0) line += $"  | {hit.Code}";
-                    o.Line(line);
+                    lines.Add($"  {file.Key}");
+                    foreach (var hit in fileHits.Take(take))
+                    {
+                        var line = $"    {Output.Pad(hit.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), 5)}{hit.Container}";
+                        if (hit.Via is not null) line += $"  (via {hit.Via})";
+                        if (hit.Candidate) line += "  (candidate)";
+                        if (showCode && hit.Code.Length > 0) line += $"  | {hit.Code}";
+                        lines.Add(line);
+                    }
                 }
             }
+
+            blocks.Add((group.Key, isTest, group.Count(), files.Count, lines));
         }
 
-        if (truncated > 0)
-            o.Line($"… {truncated} more refs over limit={limit}. Narrow with project=.");
-        foreach (var (name, count) in hiddenTests)
-            o.Line($"{name} [test] ({count}) hidden; pass includeTests=true to list.");
+        var visible = blocks.Where(b => !b.IsTest || includeTests).ToList();
+        var hidden = blocks.Where(b => b.IsTest && !includeTests).ToList();
+        static int Size(IEnumerable<string> lines) => lines.Sum(l => l.Length + 1);
+        var reserve = 160 + (hidden.Count * 70);
+
+        if (Size(visible.SelectMany(b => b.Lines)) + o.Length + reserve <= Budget)
+        {
+            foreach (var line in visible.SelectMany(b => b.Lines)) o.Line(line);
+        }
+        else
+        {
+            // Too wide: summarise every project first, so nothing disappears silently, then give
+            // details for the biggest projects that fit and name the ones that were cut.
+            o.Line("By project: " + string.Join(", ", blocks
+                .OrderByDescending(b => b.Count).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(b => $"{b.Name}{(b.IsTest ? " [test]" : "")} {b.Count} in {Output.Plural(b.Files, "file")}")));
+            var cut = new List<string>();
+            var first = true;
+            foreach (var block in visible.OrderBy(b => b.IsTest).ThenByDescending(b => b.Count).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (o.Length + Size(block.Lines) + reserve <= Budget)
+                {
+                    foreach (var line in block.Lines) o.Line(line);
+                }
+                else if (first)
+                {
+                    // Even the largest project alone doesn't fit: show its start, and say it was cut.
+                    var fit = new List<string>();
+                    var size = o.Length + reserve;
+                    foreach (var line in block.Lines)
+                    {
+                        if (size + line.Length + 1 > Budget && fit.Count > 0) break;
+                        fit.Add(line);
+                        size += line.Length + 1;
+                    }
+
+                    // Don't end on a file header whose reference lines were all cut.
+                    if (fit.Count > 1 && !compact && !fit[^1].StartsWith("    ", StringComparison.Ordinal)) fit.RemoveAt(fit.Count - 1);
+                    foreach (var line in fit) o.Line(line);
+
+                    cut.Add($"{block.Name} (rest of {block.Count})");
+                }
+                else
+                {
+                    cut.Add($"{block.Name} ({block.Count})");
+                }
+
+                first = false;
+            }
+
+            if (cut.Count > 0)
+                o.Line($"Details cut for: {string.Join(", ", cut)}. Call again with project=<name>{(compact ? "" : ", or compact=true for path:line only")}.");
+        }
+
+        if (overLimit > 0)
+            o.Line($"… {overLimit} more refs over limit={limit}. Narrow with project= or raise limit.");
+        foreach (var block in hidden)
+            o.Line($"{block.Name} [test] ({block.Count}) hidden; pass includeTests=true to list.");
 
         return o.Render("Narrow with project= or raise maxOutput.");
     });
@@ -152,7 +214,8 @@ public sealed partial class CodeQueries
     public Task<string> FindImplementationsAsync(string symbol, CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
-        var (target, problem) = await ResolveOneAsync(view, symbol, ct).ConfigureAwait(false);
+        var (target, problem, several) = await ResolveForAnswerAsync(view, symbol, ct).ConfigureAwait(false);
+        if (several is not null) return await AnswerEachAsync(symbol, several, id => FindImplementationsAsync(id, ct)).ConfigureAwait(false);
         if (target is null) return problem!;
 
         var solution = view.Solution;
@@ -169,18 +232,17 @@ public sealed partial class CodeQueries
                 var derived = SymbolResolver.Dedupe(
                     await SymbolFinder.FindDerivedInterfacesAsync(iface, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
                 o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
-                foreach (var impl in SortSymbols(impls))
+                RenderGrouped(view, o, impls.OfType<INamedTypeSymbol>().Select(type =>
                 {
-                    var type = (INamedTypeSymbol)impl;
-                    var direct = type.Interfaces.Any(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, iface.OriginalDefinition));
-                    var suffix = direct ? "" : $"  (indirect{ViaBase(type, iface)})";
-                    o.Line(SymbolLine(view, impl) + suffix);
-                }
+                    // Compare by id: the interface and the implementing type can come from different projects' compilations.
+                    var direct = type.Interfaces.Any(i => SameSymbol(i, iface));
+                    return new ListedSymbol(type, direct ? "" : $"  (indirect{ViaBase(type, iface)})");
+                }));
 
                 if (derived.Count > 0)
                 {
                     o.Line($"Derived interfaces ({derived.Count}):");
-                    foreach (var d in SortSymbols(derived)) o.Line("  " + SymbolLine(view, d));
+                    RenderGrouped(view, o, derived.Select(d => new ListedSymbol(d)), "  ");
                 }
 
                 break;
@@ -193,13 +255,9 @@ public sealed partial class CodeQueries
 
                 var derived = SymbolResolver.Dedupe(
                     await SymbolFinder.FindDerivedClassesAsync(cls, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
-                o.Line($"{id} — {Output.Plural(derived.Count, "derived class", "derived classes")}");
-                foreach (var d in SortSymbols(derived))
-                {
-                    var baseName = ((INamedTypeSymbol)d).BaseType is { } bt ? SymbolText.TypeName(bt) : "?";
-                    o.Line($"{SymbolLine(view, d)}  : {baseName}");
-                }
-
+                o.Line($"{id} — {Output.Plural(derived.Count, "derived class", "derived classes")} (direct unless \": Base\" is shown)");
+                RenderGrouped(view, o, derived.OfType<INamedTypeSymbol>().Select(d =>
+                    new ListedSymbol(d, d.BaseType is { } bt && !SameSymbol(bt, cls) ? $"  : {SymbolText.TypeName(bt)}" : "")));
                 break;
             }
 
@@ -211,7 +269,7 @@ public sealed partial class CodeQueries
                 var impls = SymbolResolver.Dedupe(
                     await SymbolFinder.FindImplementationsAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
                 o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
-                foreach (var impl in SortSymbols(impls)) o.Line(SymbolLine(view, impl));
+                RenderGrouped(view, o, impls.Select(i => new ListedSymbol(i)));
                 break;
             }
 
@@ -220,7 +278,7 @@ public sealed partial class CodeQueries
                 var overrides = SymbolResolver.Dedupe(
                     await SymbolFinder.FindOverridesAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
                 o.Line($"{id} — {Output.Plural(overrides.Count, "override")}");
-                foreach (var ov in SortSymbols(overrides)) o.Line(SymbolLine(view, ov));
+                RenderGrouped(view, o, overrides.Select(i => new ListedSymbol(i)));
                 break;
             }
 
@@ -231,30 +289,17 @@ public sealed partial class CodeQueries
         return o.Render();
     });
 
-    private static IEnumerable<ISymbol> SortSymbols(IEnumerable<ISymbol> symbols)
-        => symbols.OrderBy(SymbolText.Id, StringComparer.Ordinal);
-
-    /// <summary>"kind  ID  path:line", tagged [test] when declared in a test project.</summary>
-    private static string SymbolLine(SolutionView view, ISymbol symbol)
-    {
-        var line = $"{Output.Pad(SymbolText.Kind(symbol), 9)}{SymbolText.Id(symbol)}  {view.Format(symbol)}";
-        var location = symbol.Locations.FirstOrDefault(l => l.IsInSource);
-        if (location is not null && view.ProjectOf(location) is { } project && view.IsTestProject(project))
-            line += " [test]";
-        return line;
-    }
-
     /// <summary>For an indirect implementation, names the base type or interface that brings the interface in.</summary>
     private static string ViaBase(INamedTypeSymbol type, INamedTypeSymbol iface)
     {
         for (var bt = type.BaseType; bt is not null; bt = bt.BaseType)
         {
-            if (bt.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, iface.OriginalDefinition)))
+            if (bt.AllInterfaces.Any(i => SameSymbol(i, iface)))
                 return $" via {SymbolText.TypeName(bt)}";
         }
 
         var viaInterface = type.Interfaces.FirstOrDefault(i =>
-            i.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x.OriginalDefinition, iface.OriginalDefinition)));
+            i.AllInterfaces.Any(x => SameSymbol(x, iface)));
         return viaInterface is null ? "" : $" via {SymbolText.TypeName(viaInterface)}";
     }
 }

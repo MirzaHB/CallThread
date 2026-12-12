@@ -1,0 +1,571 @@
+{
+ "schemaVersion": 1,
+ "solutionRoot": "/tmp/shop",
+ "scope": "working",
+ "base": {
+  "ref": "HEAD",
+  "commit": "506cade0f68a60279c0fed4545769c16a666b63f"
+ },
+ "summary": {
+  "changedSymbols": 2,
+  "affectedEntryPoints": 5,
+  "entities": 0
+ },
+ "nodes": [
+  {
+   "id": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "OrderService.PlaceAsync",
+   "signature": "Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/OrderService.cs",
+    "line": 22,
+    "endLine": 42
+   },
+   "change": {
+    "type": "modified",
+    "linesAdded": 1,
+    "linesRemoved": 0
+   },
+   "distance": 0
+  },
+  {
+   "id": "M:Shop.Domain.Pricing.DiscountPolicies.FromCode(System.String)",
+   "kind": "method",
+   "name": "DiscountPolicies.FromCode",
+   "signature": "static DiscountPolicy FromCode(string? code)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Pricing/DiscountPolicy.cs",
+    "line": 32,
+    "endLine": 38
+   },
+   "change": {
+    "type": "modified",
+    "linesAdded": 1,
+    "linesRemoved": 1
+   },
+   "distance": 0
+  },
+  {
+   "id": "M:Shop.Application.IInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "IInventoryClient.ReserveAsync",
+   "signature": "Task<bool> ReserveAsync(string sku, int quantity, CancellationToken ct = default)",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/IInventoryClient.cs",
+    "line": 5
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "IOrderService.PlaceAsync",
+   "signature": "Task<Order> PlaceAsync(OrderRequest request, CancellationToken ct = default)",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/OrderService.cs",
+    "line": 11
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Application.Orders.OrderPlaced.#ctor(System.Guid,System.String)",
+   "kind": "constructor",
+   "name": "OrderPlaced.ctor",
+   "signature": "OrderPlaced(Guid OrderId, string CustomerId)",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/Orders/OrderPlaced.cs",
+    "line": 6
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Orders.IOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "IOrderRepository.AddAsync",
+   "signature": "Task AddAsync(Order order, CancellationToken ct = default)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/IOrderRepository.cs",
+    "line": 6
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Orders.IOrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "kind": "method",
+   "name": "IOrderValidator.Validate",
+   "signature": "IReadOnlyList<string> Validate(OrderRequest request)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/IOrderValidator.cs",
+    "line": 7
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Orders.Order.MarkPlaced",
+   "kind": "method",
+   "name": "Order.MarkPlaced",
+   "signature": "void MarkPlaced()",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/Order.Status.cs",
+    "line": 9
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Orders.Order.#ctor",
+   "kind": "constructor",
+   "name": "Order.ctor",
+   "signature": "Order()",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/Order.cs",
+    "line": 4
+   },
+   "distance": 1
+  },
+  {
+   "id": "P:Shop.Domain.Orders.Order.Subtotal",
+   "kind": "property",
+   "name": "Order.Subtotal",
+   "signature": "decimal Subtotal { get; }",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/Order.cs",
+    "line": 13
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Pricing.DiscountPolicy.Apply(System.Decimal)",
+   "kind": "method",
+   "name": "DiscountPolicy.Apply",
+   "signature": "abstract decimal Apply(decimal subtotal)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Pricing/DiscountPolicy.cs",
+    "line": 6
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Pricing.PercentageDiscount.#ctor(System.Decimal)",
+   "kind": "constructor",
+   "name": "PercentageDiscount.ctor",
+   "signature": "PercentageDiscount(decimal percent)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Pricing/DiscountPolicy.cs",
+    "line": 11,
+    "endLine": 18
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Pricing.LoyaltyDiscount.#ctor",
+   "kind": "constructor",
+   "name": "LoyaltyDiscount.ctor",
+   "signature": "LoyaltyDiscount()",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Pricing/DiscountPolicy.cs",
+    "line": 20,
+    "endLine": 23
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Domain.Pricing.NoDiscount.#ctor",
+   "kind": "constructor",
+   "name": "NoDiscount.ctor",
+   "signature": "NoDiscount()",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Pricing/DiscountPolicy.cs",
+    "line": 25
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "IPublisher.Publish<TNotification>",
+   "signature": "Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default) where TNotification : INotification",
+   "project": "Shop.Messaging",
+   "location": {
+    "path": "src/Shop.Messaging/MediatR.cs",
+    "line": 52,
+    "endLine": 53
+   },
+   "distance": 1
+  },
+  {
+   "id": "M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "OrdersController.Create",
+   "signature": "Task<IActionResult> Create(OrderRequest request, CancellationToken ct)",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 13,
+    "endLine": 17
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Api.Controllers.OrdersController.Reorder(System.Guid,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "OrdersController.Reorder",
+   "signature": "Task<IActionResult> Reorder(Guid id, CancellationToken ct)",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 28,
+    "endLine": 34
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Api.QuickBuyEndpoint.Handle(System.String,System.String,Shop.Application.IOrderService,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "QuickBuyEndpoint.Handle",
+   "signature": "static Task<IResult> Handle(string customerId, string sku, IOrderService orders, CancellationToken ct)",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/QuickBuyEndpoint.cs",
+    "line": 8,
+    "endLine": 12
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Application.Orders.PlaceOrderHandler.Handle(Shop.Application.Orders.PlaceOrderCommand,System.Threading.CancellationToken)",
+   "kind": "handler",
+   "name": "PlaceOrderHandler.Handle",
+   "signature": "Task<Guid> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/Orders/PlaceOrderCommand.cs",
+    "line": 11,
+    "endLine": 15
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Domain.Orders.OrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "kind": "method",
+   "name": "OrderValidator.Validate",
+   "signature": "IReadOnlyList<string> Validate(OrderRequest request)",
+   "project": "Shop.Domain",
+   "location": {
+    "path": "src/Shop.Domain/Orders/IOrderValidator.cs",
+    "line": 12,
+    "endLine": 18
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "HttpInventoryClient.ReserveAsync",
+   "signature": "Task<bool> ReserveAsync(string sku, int quantity, CancellationToken ct = default)",
+   "project": "Shop.Infrastructure",
+   "location": {
+    "path": "src/Shop.Infrastructure/HttpInventoryClient.cs",
+    "line": 7,
+    "endLine": 11
+   },
+   "distance": 2
+  },
+  {
+   "id": "M:Shop.Infrastructure.InMemoryOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "kind": "method",
+   "name": "InMemoryOrderRepository.AddAsync",
+   "signature": "Task AddAsync(Order order, CancellationToken ct = default)",
+   "project": "Shop.Infrastructure",
+   "location": {
+    "path": "src/Shop.Infrastructure/InMemoryOrderRepository.cs",
+    "line": 13,
+    "endLine": 17
+   },
+   "distance": 2
+  },
+  {
+   "id": "endpoint:POST /api/orders",
+   "kind": "endpoint",
+   "name": "POST /api/orders",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 13
+   },
+   "endpoint": {
+    "method": "POST",
+    "route": "/api/orders"
+   },
+   "distance": 3
+  },
+  {
+   "id": "endpoint:POST /api/orders/{id:guid}/reorder",
+   "kind": "endpoint",
+   "name": "POST /api/orders/{id:guid}/reorder",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 28
+   },
+   "endpoint": {
+    "method": "POST",
+    "route": "/api/orders/{id:guid}/reorder"
+   },
+   "distance": 3,
+   "tags": [
+    "auth"
+   ]
+  },
+  {
+   "id": "endpoint:POST /api/quick-buy",
+   "kind": "endpoint",
+   "name": "POST /api/quick-buy",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/QuickBuyEndpoint.cs",
+    "line": 8
+   },
+   "endpoint": {
+    "method": "POST",
+    "route": "/api/quick-buy"
+   },
+   "distance": 3
+  },
+  {
+   "id": "M:Shop.Api.RecurringOrderJob.ExecuteAsync(System.Threading.CancellationToken)",
+   "kind": "hostedService",
+   "name": "RecurringOrderJob.ExecuteAsync",
+   "signature": "override Task ExecuteAsync(CancellationToken stoppingToken)",
+   "project": "Shop.Api",
+   "location": {
+    "path": "src/Shop.Api/RecurringOrderJob.cs",
+    "line": 9,
+    "endLine": 14
+   },
+   "distance": 3,
+   "tags": [
+    "hosted-service"
+   ]
+  },
+  {
+   "id": "T:Shop.Application.Orders.PlaceOrderCommand",
+   "kind": "type",
+   "name": "PlaceOrderCommand",
+   "signature": "sealed record PlaceOrderCommand : IRequest<Guid>",
+   "project": "Shop.Application",
+   "location": {
+    "path": "src/Shop.Application/Orders/PlaceOrderCommand.cs",
+    "line": 7
+   },
+   "distance": 3
+  }
+ ],
+ "edges": [
+  {
+   "from": "M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "calls",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 15
+   }
+  },
+  {
+   "from": "M:Shop.Api.Controllers.OrdersController.Reorder(System.Guid,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "calls",
+   "location": {
+    "path": "src/Shop.Api/Controllers/OrdersController.cs",
+    "line": 32
+   }
+  },
+  {
+   "from": "M:Shop.Api.QuickBuyEndpoint.Handle(System.String,System.String,Shop.Application.IOrderService,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "calls",
+   "location": {
+    "path": "src/Shop.Api/QuickBuyEndpoint.cs",
+    "line": 10
+   }
+  },
+  {
+   "from": "M:Shop.Api.RecurringOrderJob.ExecuteAsync(System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.Orders.PlaceOrderHandler.Handle(Shop.Application.Orders.PlaceOrderCommand,System.Threading.CancellationToken)",
+   "kind": "calls",
+   "confidence": "high",
+   "location": {
+    "path": "src/Shop.Api/RecurringOrderJob.cs",
+    "line": 13
+   }
+  },
+  {
+   "from": "M:Shop.Application.IInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "to": "M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "kind": "di_resolves",
+   "location": {
+    "path": "src/Shop.Api/Program.cs",
+    "line": 17
+   }
+  },
+  {
+   "from": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "di_resolves",
+   "location": {
+    "path": "src/Shop.Application/DependencyInjection.cs",
+    "line": 14
+   }
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "implements"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.Orders.OrderPlaced.#ctor(System.Guid,System.String)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Orders.IOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Orders.IOrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Orders.Order.#ctor",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Orders.Order.MarkPlaced",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Pricing.DiscountPolicies.FromCode(System.String)",
+   "kind": "calls",
+   "location": {
+    "path": "src/Shop.Application/OrderService.cs",
+    "line": 37
+   }
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Pricing.DiscountPolicy.Apply(System.Decimal)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "to": "P:Shop.Domain.Orders.Order.Subtotal",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Application.Orders.PlaceOrderHandler.Handle(Shop.Application.Orders.PlaceOrderCommand,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IOrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "calls",
+   "location": {
+    "path": "src/Shop.Application/Orders/PlaceOrderCommand.cs",
+    "line": 13
+   }
+  },
+  {
+   "from": "M:Shop.Application.Orders.PlaceOrderHandler.Handle(Shop.Application.Orders.PlaceOrderCommand,System.Threading.CancellationToken)",
+   "to": "T:Shop.Application.Orders.PlaceOrderCommand",
+   "kind": "handles"
+  },
+  {
+   "from": "M:Shop.Domain.Orders.IOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "to": "M:Shop.Infrastructure.InMemoryOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "kind": "di_resolves",
+   "location": {
+    "path": "src/Shop.Api/Program.cs",
+    "line": 16
+   }
+  },
+  {
+   "from": "M:Shop.Domain.Orders.IOrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "to": "M:Shop.Domain.Orders.OrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "kind": "di_resolves",
+   "location": {
+    "path": "src/Shop.Application/DependencyInjection.cs",
+    "line": 15
+   }
+  },
+  {
+   "from": "M:Shop.Domain.Orders.OrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "to": "M:Shop.Domain.Orders.IOrderValidator.Validate(Shop.Domain.Orders.OrderRequest)",
+   "kind": "implements"
+  },
+  {
+   "from": "M:Shop.Domain.Pricing.DiscountPolicies.FromCode(System.String)",
+   "to": "M:Shop.Domain.Pricing.LoyaltyDiscount.#ctor",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Domain.Pricing.DiscountPolicies.FromCode(System.String)",
+   "to": "M:Shop.Domain.Pricing.NoDiscount.#ctor",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Domain.Pricing.DiscountPolicies.FromCode(System.String)",
+   "to": "M:Shop.Domain.Pricing.PercentageDiscount.#ctor(System.Decimal)",
+   "kind": "calls"
+  },
+  {
+   "from": "M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "to": "M:Shop.Application.IInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+   "kind": "implements"
+  },
+  {
+   "from": "M:Shop.Infrastructure.InMemoryOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "to": "M:Shop.Domain.Orders.IOrderRepository.AddAsync(Shop.Domain.Orders.Order,System.Threading.CancellationToken)",
+   "kind": "implements"
+  },
+  {
+   "from": "endpoint:POST /api/orders",
+   "to": "M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+   "kind": "routes_to"
+  },
+  {
+   "from": "endpoint:POST /api/orders/{id:guid}/reorder",
+   "to": "M:Shop.Api.Controllers.OrdersController.Reorder(System.Guid,System.Threading.CancellationToken)",
+   "kind": "routes_to"
+  },
+  {
+   "from": "endpoint:POST /api/quick-buy",
+   "to": "M:Shop.Api.QuickBuyEndpoint.Handle(System.String,System.String,Shop.Application.IOrderService,System.Threading.CancellationToken)",
+   "kind": "routes_to"
+  }
+ ]
+}

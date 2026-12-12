@@ -1,0 +1,33 @@
+{
+  "corpora": {
+    "sampleshop": {
+      "description": "The repo's own test fixture: a small layered shop (API, application with MediatR-style messages, domain, EF Core infrastructure, tests). Small, so it shows the floor of the savings. Run with --no-index so the server doesn't write its index into the fixture.",
+      "path": "tests/fixtures/SampleShop",
+      "solution": "SampleShop.slnx",
+      "server_args": [
+        "--no-index"
+      ]
+    },
+    "eshop": {
+      "description": "dotnet/eShop, Microsoft's reference microservices app (ASP.NET Core minimal APIs, MediatR, EF Core, Aspire), last .NET 10 commit before the move to .NET 11.",
+      "repo": "https://github.com/dotnet/eShop.git",
+      "commit": "311cb04a86d5c95f2fd0c48e285d5da8b518774f",
+      "solution": "eShop.slnx",
+      "drop_projects": [
+        "ClientApp",
+        "HybridApp"
+      ],
+      "exclude": [
+        "src/ClientApp",
+        "src/HybridApp",
+        "tests/ClientApp.UnitTests"
+      ]
+    },
+    "nopcommerce": {
+      "description": "nopSolutions/nopCommerce, a large open-source e-commerce platform (MVC, services layer, plugins, ~40 projects).",
+      "repo": "https://github.com/nopSolutions/nopCommerce.git",
+      "commit": "ccb4dccefa4d469883c9e29e3f595dd3fffb9da3",
+      "solution": "src/NopCommerce.sln"
+    }
+  }
+}

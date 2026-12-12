@@ -25,11 +25,18 @@ public sealed class TempSampleShop : IAsyncDisposable
 
     public string PathOf(string relative) => System.IO.Path.Combine(Directory, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
 
-    public static async Task<TempSampleShop> CreateAsync(bool watch = true, CancellationToken ct = default)
+    public static Task<TempSampleShop> CreateAsync(bool watch = true, CancellationToken ct = default)
+        => CreateAsync(watch, restore: true, ct);
+
+    /// <summary>Copies (and, unless <paramref name="restore"/> is false, restores) the fixture, then loads it.</summary>
+    /// <param name="watch">Watch files for changes.</param>
+    /// <param name="restore">False leaves the copy unrestored (no obj/), like a fresh clone.</param>
+    /// <param name="ct">Cancellation.</param>
+    public static async Task<TempSampleShop> CreateAsync(bool watch, bool restore, CancellationToken ct)
     {
         var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "callthread-" + Guid.NewGuid().ToString("N")[..8]);
         Copy(SampleShopFixture.SolutionDirectory, dir);
-        await RestoreAsync(dir, ct);
+        if (restore) await RestoreAsync(dir, ct);
 
         var host = new WorkspaceHost(new WorkspaceOptions
         {
@@ -80,12 +87,12 @@ public sealed class TempSampleShop : IAsyncDisposable
         foreach (var dir in System.IO.Directory.GetDirectories(source))
         {
             var name = System.IO.Path.GetFileName(dir);
-            if (name is "bin" or "obj") continue;
+            if (name is "bin" or "obj" or ".callthread") continue;
             Copy(dir, System.IO.Path.Combine(target, name));
         }
     }
 
-    private static async Task RestoreAsync(string dir, CancellationToken ct)
+    public static async Task RestoreAsync(string dir, CancellationToken ct)
     {
         using var process = Process.Start(new ProcessStartInfo("dotnet", "restore SampleShop.slnx --verbosity quiet")
         {

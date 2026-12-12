@@ -1,0 +1,130 @@
+{
+  "questions": [
+    {
+      "id": "nop-callers-order-email",
+      "category": "flow",
+      "question": "Which user-facing actions end up sending the 'order placed' email to the customer (IWorkflowMessageService.SendOrderPlacedCustomerNotificationAsync)?",
+      "truth": {
+        "facts": [
+          {"label": "CheckoutController.ConfirmOrder", "roslyn": "CheckoutController.ConfirmOrder", "baseline": "Task<IActionResult> ConfirmOrder(bool captchaValid)"},
+          {"label": "CheckoutController.OpcConfirmOrder", "roslyn": "CheckoutController.OpcConfirmOrder", "baseline": "Task<IActionResult> OpcConfirmOrder(bool captchaValid)"},
+          {"label": "RecurringPaymentController.ProcessNextPayment", "roslyn": "RecurringPaymentController.ProcessNextPayment", "baseline": "Task<IActionResult> ProcessNextPayment(int id)"},
+          {"label": "OrderController.RetryLastRecurringPayment", "roslyn": "OrderController.RetryLastRecurringPayment", "baseline": "Task<IActionResult> RetryLastRecurringPayment("},
+          "PayPalCommerceServiceManager"
+        ]
+      },
+      "roslyn": [
+        {"tool": "callers", "args": {"symbol": "IWorkflowMessageService.SendOrderPlacedCustomerNotificationAsync", "depth": 3}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "SendOrderPlacedCustomerNotificationAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["IWorkflowMessageService.cs", "/WorkflowMessageService.cs", "Tests/"]},
+        {"id": "g2", "tool": "Grep", "args": {"pattern": "SendNotificationsAndSaveNotesAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g2"},
+        {"id": "g3", "tool": "Grep", "args": {"pattern": "\\.(PlaceOrderAsync|ProcessNextRecurringPaymentAsync)\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g3", "exclude": ["Tests/"]}
+      ],
+      "notes": "Three levels up through a 3,600-line service and two 2,000-line controllers. The baseline reads each hit from the enclosing method's header down, never whole files."
+    },
+    {
+      "id": "nop-flow-payment",
+      "category": "flow",
+      "question": "How does a checkout reach a payment plugin's ProcessPaymentAsync?",
+      "truth": {
+        "facts": [
+          "GetProcessPaymentResultAsync",
+          {"label": "PaymentService.ProcessPaymentAsync", "roslyn": "PaymentService.ProcessPaymentAsync", "baseline": "public virtual async Task<ProcessPaymentResult> ProcessPaymentAsync("},
+          {"label": "CheckoutController.ConfirmOrder", "roslyn": "CheckoutController.ConfirmOrder", "baseline": "Task<IActionResult> ConfirmOrder(bool captchaValid)"}
+        ]
+      },
+      "roslyn": [
+        {"tool": "callers", "args": {"symbol": "IPaymentMethod.ProcessPaymentAsync", "depth": 5}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "\\bProcessPaymentAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["Tests/", "Plugins/", "IPaymentMethod.cs", "IPaymentService.cs"]},
+        {"id": "g2", "tool": "Grep", "args": {"pattern": "GetProcessPaymentResultAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g2"},
+        {"id": "g3", "tool": "Grep", "args": {"pattern": "\\.PlaceOrderAsync\\(", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g3", "exclude": ["Tests/"]}
+      ]
+    },
+    {
+      "id": "nop-impl-payment-methods",
+      "category": "implementations",
+      "question": "Which payment methods exist (classes implementing IPaymentMethod)?",
+      "truth": {
+        "facts": ["CheckMoneyOrderPaymentProcessor", "PayPalCommercePaymentMethod"]
+      },
+      "roslyn": [
+        {"tool": "find_implementations", "args": {"symbol": "IPaymentMethod"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "class \\w+.*\\bIPaymentMethod\\b", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: one targeted grep. The test project's TestPaymentMethod also matches; CallThread hides test projects by default."
+    },
+    {
+      "id": "nop-hierarchy-plugin-controllers",
+      "category": "hierarchy",
+      "question": "Which controllers derive from BasePluginController, directly or indirectly?",
+      "truth": {
+        "facts": ["PaymentCheckMoneyOrderController", "PayPalCommerceController", "BasePaymentController", "UPSShippingController"]
+      },
+      "roslyn": [
+        {"tool": "type_hierarchy", "args": {"symbol": "BasePluginController", "direction": "down"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": ":\\s*BasePluginController\\b", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Grep", "args": {"pattern": ":\\s*BasePaymentController\\b", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: the base class sits on the class line, so grep lists it in one pass plus one for the second level."
+    },
+    {
+      "id": "nop-impact-get-customer",
+      "category": "impact",
+      "question": "If I change ICustomerService.GetCustomerByIdAsync, how many call sites are affected and where?",
+      "truth": {
+        "facts": ["ForumService.cs", "ShoppingCartService.cs", "WebWorkContext.cs", "Areas/Admin/Controllers/CustomerController.cs"]
+      },
+      "roslyn": [
+        {"tool": "find_references", "args": {"symbol": "ICustomerService.GetCustomerByIdAsync", "compact": true}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "GetCustomerByIdAsync\\(", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Wide fan-out with a unique method name: grep is precise here and its line list already answers the question, so the baseline does no reads. CallThread uses compact=true (one line per file with its line numbers), as its tool description suggests for widely used symbols."
+    },
+    {
+      "id": "nop-describe-order-processing",
+      "category": "structure",
+      "question": "What operations does IOrderProcessingService offer?",
+      "truth": {
+        "facts": ["PlaceOrderAsync", "ReOrderAsync", "PartiallyRefundAsync", "CancelOrderAsync", "IsPaymentWorkflowRequiredAsync"]
+      },
+      "roslyn": [
+        {"tool": "describe_symbol", "args": {"symbol": "IOrderProcessingService"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Glob", "args": {"pattern": "**/IOrderProcessingService.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Libraries/Nop.Services/Orders/IOrderProcessingService.cs"}}
+      ]
+    },
+    {
+      "id": "nop-source-place-order",
+      "category": "structure",
+      "question": "Show me the code of OrderProcessingService.PlaceOrderAsync.",
+      "truth": {
+        "facts": ["PreparePlaceOrderDetailsAsync", "SaveOrderDetailsAsync", "SendNotificationsAndSaveNotesAsync"]
+      },
+      "roslyn": [
+        {"tool": "get_source", "args": {"symbol": "OrderProcessingService.PlaceOrderAsync"}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "Task<PlaceOrderResult> PlaceOrderAsync\\(", "path": "src/Libraries/Nop.Services/Orders", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Libraries/Nop.Services/Orders/OrderProcessingService.cs", "offset": 1650, "limit": 150}}
+      ],
+      "notes": "Both read just the one method; the baseline needs to know where it ends, so it reads a little past it. Expect a small saving."
+    }
+  ]
+}

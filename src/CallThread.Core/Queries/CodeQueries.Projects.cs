@@ -34,6 +34,13 @@ public sealed partial class CodeQueries
                 if (host.IsReloading)
                     freshness += " · re-evaluating project files…";
                 o.Line(freshness);
+                var problems = ProjectHealth.Check(view);
+                if (problems.Count > 0)
+                {
+                    o.Line($"{problems.Count} projects have unresolved package references; run `dotnet restore` (the solution reloads by itself afterwards). Results may be incomplete:");
+                    foreach (var p in problems) o.Line($"  {p.Project}: {p.Reason}");
+                }
+
                 break;
             case WorkspaceState.Loading:
                 o.Line($"State: loading · {Output.Plural(host.ProjectsEvaluated, "project")} evaluated · {host.LoadElapsed.TotalSeconds:F0}s so far");

@@ -1,0 +1,11 @@
+T:Shop.Domain.Orders.Order — 16 refs in 6 files
+By project: Shop.Infrastructure 8 in 3 files, Shop.Application 5 in 1 file, Shop.Domain 3 in 2 files
+Shop.Infrastructure (8)
+  src/Shop.Infrastructure/EfOrderRepository.cs
+    8    EfOrderRepository.FindAsync
+    11   EfOrderRepository.AddAsync
+  src/Shop.Infrastructure/InMemoryOrderRepository.cs
+    8    InMemoryOrderRepository._orders
+    10   InMemoryOrderRepository.FindAsync
+    13   InMemoryOrderRepository.AddAsync
+Details cut for: Shop.Infrastructure (rest of 8), Shop.Application (5), Shop.Domain (3). Call again with project=<name>, or compact=true for path:line only.

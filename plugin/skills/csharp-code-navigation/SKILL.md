@@ -40,11 +40,12 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 - **Trace flows with call trees.** `callees OrdersController.Create depth=3` shows the whole path through services and repositories, resolving interface calls to their implementations (`IOrderService.PlaceAsync ⇒ OrderService`). `callers` does the reverse. Start with depth 2 and go deeper only where needed.
 - **Start feature questions with `trace_flow`.** For "how does POST /api/orders work", call `trace_flow "POST /api/orders"`: one tree from the endpoint through DI-resolved services, MediatR handlers, EF access (`[EF: Order]`) and outgoing HTTP calls. Lines marked "candidates" or "only implementation; no DI registration found" are not confirmed by DI; say so rather than presenting them as fact. For an unfamiliar area, `feature_map <keyword>` first. Use `ef_model` instead of reading DbContext and entity files.
 - **Check edits cheaply.** After editing C# files, call `diagnostics` narrowed with `file=` or `project=` instead of running `dotnet build`.
+- **Wide results.** For symbols used in many places pass `compact=true` to `find_references`; if a result says details were cut for some projects, call again with `project=`.
 - **Respect truncation notes.** When a result says lines were omitted, narrow the query (a `project` filter, a more specific symbol) rather than asking for everything.
 - **Paths** in results are relative to the solution folder and include line numbers (`src/Shop.Api/Program.cs:12`), ready to open with the file tools.
 
 ## When to fall back to grep / reading files
 
 - Text that isn't C# symbols: string literals, config files (`appsettings.json`), comments, `.razor`/`.cshtml` markup, SQL.
-- When `workspace_status` reports the solution failed to load (often fixed by running `dotnet restore`), or when a project shows load errors.
+- When `workspace_status` reports the solution failed to load, or an answer starts with ⚠ about unresolved references: run `dotnet restore` (the server reloads by itself), and until then don't trust empty results.
 - Results follow saved edits automatically, so don't restart the server. If an answer looks stale, `workspace_status` shows the snapshot version and last refresh; read the file directly if needed.

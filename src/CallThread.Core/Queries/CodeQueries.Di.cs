@@ -14,7 +14,7 @@ public sealed partial class CodeQueries
     /// which constructors take it.
     /// </summary>
     public Task<string> DiRegistrationsAsync(string? service = null, string? project = null, int limit = 200, CancellationToken ct = default)
-        => Guard(async () =>
+        => GuardWithIndex(async () =>
         {
             var view = await ViewAsync(ct).ConfigureAwait(false);
             var index = await DiIndex.GetAsync(view, ct).ConfigureAwait(false);
@@ -30,44 +30,11 @@ public sealed partial class CodeQueries
             if (!string.IsNullOrWhiteSpace(service))
                 return await DescribeServiceAsync(view, index, service, ct).ConfigureAwait(false);
 
-            var registrations = index.All
-                .Where(r => projectFilter is null || view.ProjectOf(r.Location) is { } p && p.FilePath == projectFilter.FilePath)
+            var rows = FrameworkRows.FromIndex(view, index)
+                .Where(r => projectFilter is null || r.Project == SolutionView.DisplayName(projectFilter))
                 .ToList();
-            var o = new Output(Budget);
-            if (registrations.Count == 0)
-            {
-                o.Line(projectFilter is null
-                    ? "No IServiceCollection registrations found in the solution."
-                    : $"No IServiceCollection registrations in {SolutionView.DisplayName(projectFilter)}.");
-                return o.Render();
-            }
-
-            var files = registrations.GroupBy(r => r.Location.SourceTree?.FilePath).ToList();
-            o.Line($"{Output.Plural(registrations.Count, "registration")} in {Output.Plural(files.Count, "file")} (Service ⇒ Implementation)");
-            var shown = 0;
-            foreach (var file in files)
-            {
-                var regs = file.ToList();
-                var sharedVia = regs.Select(r => r.Via).Distinct().Count() == 1 ? regs[0].Via : null;
-                var fileProject = view.ProjectOf(regs[0].Location);
-                var header = $"{view.RelativePath(file.Key)}  ({(fileProject is null ? "?" : SolutionView.DisplayName(fileProject))})";
-                if (sharedVia is not null) header += $"  via {sharedVia}";
-                o.Line(header);
-                foreach (var r in regs)
-                {
-                    if (shown++ >= limit) break;
-                    var line = $"  {Output.Pad(LineOf(r.Location).ToString(System.Globalization.CultureInfo.InvariantCulture), 5)}{Output.Pad(r.Lifetime, 10)}{RegistrationText(r)}";
-                    if (sharedVia is null && r.Via is not null) line += $"  via {r.Via}";
-                    o.Line(line);
-                }
-
-                if (shown >= limit) break;
-            }
-
-            if (registrations.Count > limit)
-                o.Line($"… {registrations.Count - limit} more registrations not listed (limit={limit}).");
-            return o.Render("Pass service=<type> for one service, or project=<name>.");
-        });
+            return FrameworkRows.RenderRegistrations(rows, projectFilter is null ? null : SolutionView.DisplayName(projectFilter), limit, Budget);
+        }, reader => string.IsNullOrWhiteSpace(service) ? reader.DiRegistrationsAsync(project, limit, Budget, ct) : Task.FromResult<string?>(null));
 
     private async Task<string> DescribeServiceAsync(SolutionView view, DiIndex index, string service, CancellationToken ct)
     {
@@ -151,24 +118,13 @@ public sealed partial class CodeQueries
         return sites.Values.OrderBy(s => s.Location, StringComparer.Ordinal).ToList();
     }
 
-    private static string RegistrationText(DiRegistration r)
-    {
-        var service = SymbolText.TypeName(r.Service);
-        var text = r.Implementation is null || SymbolEqualityComparer.Default.Equals(r.Implementation, r.Service)
-            ? service
-            : $"{service} ⇒ {SymbolText.TypeName(r.Implementation)}";
-        return r.Kind is "type" ? text : $"{text}  [{r.Kind}]";
-    }
-
-    private static int LineOf(Location location) => location.GetLineSpan().StartLinePosition.Line + 1;
-
     /// <summary>MediatR-style messages: which handler(s) process each and where it is sent/published.</summary>
-    public Task<string> MessageHandlersAsync(string? message = null, int limit = 100, CancellationToken ct = default) => Guard(async () =>
+    public Task<string> MessageHandlersAsync(string? message = null, int limit = 100, CancellationToken ct = default) => GuardWithIndex(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         var index = await MessageHandlerIndex.GetAsync(view, ct).ConfigureAwait(false);
 
-        List<ITypeSymbol> messages;
+        List<MessageRow> rows;
         if (!string.IsNullOrWhiteSpace(message))
         {
             var (symbol, problem) = await ResolveOneAsync(view, message, ct).ConfigureAwait(false);
@@ -178,56 +134,13 @@ public sealed partial class CodeQueries
 
             // Accept a handler too: show the messages it handles.
             var handled = index.Handlers.Where(h => SymbolText.Id(h.Handler) == SymbolText.Id(type)).Select(h => (ITypeSymbol)h.Message).ToList();
-            messages = handled.Count > 0 ? handled : [type];
+            rows = (handled.Count > 0 ? handled : [type]).Select(m => FrameworkRows.ToRow(view, index, m)).ToList();
         }
         else
         {
-            messages = index.Handlers.Select(h => (ITypeSymbol)h.Message)
-                .Concat(index.Dispatches.Select(d => d.Message))
-                .GroupBy(m => SymbolText.Id(m.OriginalDefinition))
-                .Select(g => g.First())
-                .OrderBy(m => m.Name, StringComparer.Ordinal)
-                .ToList();
+            rows = FrameworkRows.FromIndex(view, index);
         }
 
-        var o = new Output(Budget);
-        if (messages.Count == 0)
-        {
-            o.Line("No MediatR-style handlers (IRequestHandler / INotificationHandler / IStreamRequestHandler) or Send/Publish calls found.");
-            return o.Render();
-        }
-
-        if (message is null)
-            o.Line($"{Output.Plural(messages.Count, "message")}, {Output.Plural(index.Handlers.Count, "handler")}");
-
-        foreach (var m in messages.Take(limit))
-        {
-            var handlers = index.ForMessage(m);
-            var dispatches = index.DispatchesOf(m);
-            var kind = handlers.Count > 0 ? handlers[0].Kind : dispatches.Count > 0 ? dispatches[0].Kind : "message";
-            var response = handlers.FirstOrDefault(h => h.Response is not null)?.Response;
-            var head = $"{kind}  {SymbolText.TypeName(m)}";
-            if (response is not null) head += $" → {SymbolText.TypeName(response)}";
-            o.Line($"{head}  {view.Format(m)}");
-
-            if (handlers.Count == 0) o.Line("  ⚠ no handler found in the solution");
-            foreach (var h in handlers)
-                o.Line($"  ⇒ {SymbolText.MemberName(h.Handle)}  {view.Format(h.Handle)}{(IsTest(view, h.Handle) ? " [test]" : "")}");
-
-            if (dispatches.Count == 0) o.Line("  never sent/published in the solution");
-            foreach (var d in dispatches)
-            {
-                var verb = d.Kind switch { "notification" => "published", "stream" => "streamed", _ => "sent" };
-                var caller = d.Caller is null ? "?" : CallerName(d.Caller);
-                o.Line($"  {verb} from {caller}  {view.Format(d.Location)}");
-            }
-        }
-
-        if (messages.Count > limit)
-            o.Line($"… {messages.Count - limit} more messages not listed (limit={limit}).");
-        return o.Render("Pass message=<type> for one message.");
-    });
-
-    private static bool IsTest(SolutionView view, ISymbol symbol)
-        => symbol.Locations.FirstOrDefault(l => l.IsInSource) is { } l && view.ProjectOf(l) is { } p && view.IsTestProject(p);
+        return FrameworkRows.RenderMessages(rows, index.Handlers.Count, forOneMessage: message is not null, limit, Budget);
+    }, reader => reader.MessageHandlersAsync(message, limit, Budget, ct));
 }

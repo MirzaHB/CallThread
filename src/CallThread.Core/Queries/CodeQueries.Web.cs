@@ -12,55 +12,26 @@ public sealed partial class CodeQueries
     /// <param name="project">Only endpoints declared in this project.</param>
     /// <param name="limit">Maximum endpoints listed.</param>
     /// <param name="ct">Cancellation.</param>
-    public Task<string> EndpointsAsync(string? filter = null, string? project = null, int limit = 100, CancellationToken ct = default) => Guard(async () =>
+    public Task<string> EndpointsAsync(string? filter = null, string? project = null, int limit = 100, CancellationToken ct = default) => GuardWithIndex(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         var index = await EndpointIndex.GetAsync(view, ct).ConfigureAwait(false);
-        limit = Math.Clamp(limit, 1, 1000);
 
-        IEnumerable<Endpoint> endpoints = string.IsNullOrWhiteSpace(filter) ? index.All : index.Find(filter);
+        Project? match = null;
         if (!string.IsNullOrWhiteSpace(project))
         {
-            var match = view.FindProject(project);
+            match = view.FindProject(project);
             if (match is null)
                 return $"No project named '{project}'. Projects: " + string.Join(", ", view.PrimaryProjects.Select(SolutionView.DisplayName));
+        }
+
+        IEnumerable<Endpoint> endpoints = string.IsNullOrWhiteSpace(filter) ? index.All : index.Find(filter);
+        if (match is not null)
             endpoints = endpoints.Where(e => view.ProjectOf(e.Location)?.FilePath == match.FilePath);
-        }
 
-        var list = endpoints.ToList();
-        var o = new Output(Budget);
-        if (list.Count == 0)
-        {
-            o.Line(index.All.Count == 0
-                ? "No ASP.NET Core endpoints found (no attribute-routed controllers or MapGet/MapPost/... calls)."
-                : $"No endpoints match '{filter}'. {Output.Plural(index.All.Count, "endpoint")} in total; call without a filter to list them.");
-            if (index.ConventionalActions > 0) o.Line(ConventionalNote(index));
-            return o.Render();
-        }
-
-        var controllers = list.Count(e => e.Kind == "controller");
-        o.Line($"{Output.Plural(list.Count, "endpoint")} ({controllers} controller, {list.Count - controllers} minimal API)"
-            + (string.IsNullOrWhiteSpace(filter) ? "" : $" matching '{filter}'"));
-
-        var shown = list.Take(limit).ToList();
-        var verbWidth = Math.Max(7, shown.Max(e => e.Verb.Length) + 1);
-        var routeWidth = Math.Min(48, shown.Max(e => e.Route.Length) + 2);
-        var handlerWidth = Math.Min(44, shown.Max(e => e.HandlerDisplay.Length) + 2);
-        foreach (var e in shown)
-        {
-            var tags = e.Tags.Count == 0 ? "" : " [" + string.Join(", ", e.Tags) + "]";
-            o.Line($"{Output.Pad(e.Verb, verbWidth)}{Output.Pad(e.Route, routeWidth)}{Output.Pad(e.HandlerDisplay, handlerWidth)}{view.Format(e.Location)}{tags}");
-        }
-
-        if (list.Count > shown.Count)
-            o.Line($"… {list.Count - shown.Count} more; narrow with filter (e.g. \"GET /api/orders\") or project.");
-        if (index.ConventionalActions > 0) o.Line(ConventionalNote(index));
-
-        return o.Render("Narrow with filter or project.");
-    });
-
-    private static string ConventionalNote(EndpointIndex index)
-        => $"{Output.Plural(index.ConventionalActions, "controller action")} without attribute routes not listed (conventional routing is not evaluated).";
+        var rows = FrameworkRows.FromEndpoints(view, endpoints);
+        return FrameworkRows.RenderEndpoints(rows, index.All.Count, index.ConventionalActions, filter, Math.Clamp(limit, 1, 1000), Budget);
+    }, reader => reader.EndpointsAsync(filter, project, Math.Clamp(limit, 1, 1000), Budget, ct));
 
     /// <summary>EF Core model: contexts, entities, keys, tables and navigations.</summary>
     /// <param name="context">Only this DbContext (type name).</param>

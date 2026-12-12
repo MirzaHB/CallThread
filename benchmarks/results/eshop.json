@@ -1,0 +1,1163 @@
+{
+  "meta": {
+    "generated": "2026-12-12 02:22 UTC",
+    "callthread_revision": "9669a0a",
+    "tokenizer": "estimate: characters / 3.5",
+    "platform": "Linux x86_64, Python 3.13.18",
+    "dotnet": "10.0.116"
+  },
+  "corpus": "eshop",
+  "description": "dotnet/eShop, Microsoft's reference microservices app (ASP.NET Core minimal APIs, MediatR, EF Core, Aspire), last .NET 10 commit before the move to .NET 11.",
+  "revision": "311cb04a86d5c95f2fd0c48e285d5da8b518774f",
+  "setup_notes": [
+    "left out of the solution and of every search: ClientApp, HybridApp"
+  ],
+  "solution": "eshop.bench.slnx",
+  "cs_files": 381,
+  "cs_lines": 18043,
+  "projects": "25",
+  "load_seconds": 8.1,
+  "compile_errors": "No errors in 25 projects.",
+  "schema_tokens": 5365,
+  "questions": [
+    {
+      "id": "es-refs-order-getasync",
+      "category": "references",
+      "question": "Where is IOrderRepository.GetAsync called in production code?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 579,
+        "cumulative_tokens": 579,
+        "chars": 1968
+      },
+      "baseline": {
+        "calls": 13,
+        "tokens": 7755,
+        "cumulative_tokens": 54540,
+        "chars": 25720
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 610,
+        "cumulative_tokens": 610,
+        "chars": 2034
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [],
+        "roslyn_errors": [],
+        "roslyn_locations": {
+          "truth": 12,
+          "found": 12,
+          "reported": 12,
+          "false_positives": 0,
+          "missing": []
+        },
+        "grep_locations": {
+          "truth": 12,
+          "found": 12,
+          "reported": 12,
+          "false_positives": 0,
+          "missing": []
+        }
+      },
+      "notes": "The baseline is given a head start: it greps `orderRepository.GetAsync(`, betting on the field naming convention (which happens to hold here). A plain `GetAsync` grep returns 58 lines in 23 files, most of them HttpClient and other repositories. It then reads each handler to confirm the field is an IOrderRepository.",
+      "roslyn_calls": [
+        {
+          "tool": "find_references",
+          "args": {
+            "symbol": "IOrderRepository.GetAsync"
+          },
+          "is_error": false,
+          "ms": 652,
+          "call_tokens": 16,
+          "result_tokens": 563,
+          "output_lines": 27,
+          "output_chars": 1968,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "[oO]rderRepository\\.GetAsync\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs:21",
+            "src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs:21",
+            "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs:24",
+            "src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs:24",
+            "src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs:24",
+            "src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs:21",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs:27",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs:27",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs:27",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs:26",
+            "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs:27",
+            "src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs:21"
+          ],
+          "call_tokens": 28,
+          "result_tokens": 582,
+          "output_lines": 12,
+          "output_chars": 2034,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 25,
+          "result_tokens": 527,
+          "output_lines": 48,
+          "output_chars": 1843,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 31,
+          "result_tokens": 573,
+          "output_lines": 48,
+          "output_chars": 2005,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 27,
+          "result_tokens": 579,
+          "output_lines": 51,
+          "output_chars": 2025,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 30,
+          "result_tokens": 603,
+          "output_lines": 51,
+          "output_chars": 2110,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 30,
+          "result_tokens": 613,
+          "output_lines": 52,
+          "output_chars": 2145,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 24,
+          "result_tokens": 523,
+          "output_lines": 48,
+          "output_chars": 1828,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 30,
+          "result_tokens": 542,
+          "output_lines": 33,
+          "output_chars": 1896,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 30,
+          "result_tokens": 536,
+          "output_lines": 33,
+          "output_chars": 1874,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 37,
+          "result_tokens": 614,
+          "output_lines": 36,
+          "output_chars": 2146,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 33,
+          "result_tokens": 651,
+          "output_lines": 41,
+          "output_chars": 2276,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 36,
+          "result_tokens": 571,
+          "output_lines": 33,
+          "output_chars": 1996,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 39,
+          "result_tokens": 441,
+          "output_lines": 25,
+          "output_chars": 1542,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-impl-integration-handlers",
+      "category": "implementations",
+      "question": "Which classes handle integration events (implement IIntegrationEventHandler<T>)?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 445,
+        "cumulative_tokens": 445,
+        "chars": 1495
+      },
+      "baseline": {
+        "calls": 1,
+        "tokens": 1143,
+        "cumulative_tokens": 1143,
+        "chars": 3909
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 1143,
+        "cumulative_tokens": 1143,
+        "chars": 3909
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [],
+        "roslyn_errors": []
+      },
+      "notes": "Control case: one grep suffices because file names carry the class names. CallThread resolves the bare name to the generic interface and lists the implementations grouped by folder.",
+      "roslyn_calls": [
+        {
+          "tool": "find_implementations",
+          "args": {
+            "symbol": "IIntegrationEventHandler"
+          },
+          "is_error": false,
+          "ms": 121,
+          "call_tokens": 17,
+          "result_tokens": 428,
+          "output_lines": 25,
+          "output_chars": 1495,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "IIntegrationEventHandler<",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Basket.API/IntegrationEvents/EventHandling/OrderStartedIntegrationEventHandler.cs:8",
+            "src/Catalog.API/IntegrationEvents/EventHandling/OrderStatusChangedToAwaitingValidationIntegrationEventHandler.cs:7",
+            "src/Catalog.API/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:6",
+            "src/EventBus/Abstractions/IIntegrationEventHandler.cs:3",
+            "src/EventBus/Extensions/EventBusBuilderExtensions.cs:22",
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/GracePeriodConfirmedIntegrationEventHandler.cs:5",
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderPaymentFailedIntegrationEventHandler.cs:6",
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderPaymentSucceededIntegrationEventHandler.cs:6",
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderStockConfirmedIntegrationEventHandler.cs:6",
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderStockRejectedIntegrationEventHandler.cs:4",
+            "src/PaymentProcessor/IntegrationEvents/EventHandling/OrderStatusChangedToStockConfirmedIntegrationEventHandler.cs:7",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToAwaitingValidationIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToCancelledIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToPaidIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToShippedIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToStockConfirmedIntegrationEventHandler.cs:8",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/EventHandling/OrderStatusChangedToSubmittedIntegrationEventHandler.cs:8",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToPaidIntegrationEventHandler.cs:6",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToShippedIntegrationEventHandler.cs:6",
+            "src/Webhooks.API/IntegrationEvents/ProductPriceChangedIntegrationEventHandler.cs:3"
+          ],
+          "call_tokens": 26,
+          "result_tokens": 1117,
+          "output_lines": 20,
+          "output_chars": 3909,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-hierarchy-integration-events",
+      "category": "hierarchy",
+      "question": "List every integration event type (everything deriving from IntegrationEvent).",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 635,
+        "cumulative_tokens": 635,
+        "chars": 2158
+      },
+      "baseline": {
+        "calls": 1,
+        "tokens": 1720,
+        "cumulative_tokens": 1720,
+        "chars": 5926
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 1720,
+        "cumulative_tokens": 1720,
+        "chars": 5926
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [],
+        "roslyn_errors": []
+      },
+      "notes": "Control case: every event is a one-line `record X(...) : IntegrationEvent`, so one grep finds them all.",
+      "roslyn_calls": [
+        {
+          "tool": "type_hierarchy",
+          "args": {
+            "symbol": "IntegrationEvent",
+            "direction": "down"
+          },
+          "is_error": false,
+          "ms": 10,
+          "call_tokens": 18,
+          "result_tokens": 617,
+          "output_lines": 40,
+          "output_chars": 2158,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": ":\\s*IntegrationEvent\\b",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Basket.API/IntegrationEvents/Events/OrderStartedIntegrationEvent.cs:6",
+            "src/Catalog.API/IntegrationEvents/Events/OrderStatusChangedToAwaitingValidationIntegrationEvent.cs:3",
+            "src/Catalog.API/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Catalog.API/IntegrationEvents/Events/OrderStockConfirmedIntegrationEvent.cs:3",
+            "src/Catalog.API/IntegrationEvents/Events/OrderStockRejectedIntegrationEvent.cs:3",
+            "src/Catalog.API/IntegrationEvents/Events/ProductPriceChangedIntegrationEvent.cs:6",
+            "src/EventBus/Abstractions/IIntegrationEventHandler.cs:4",
+            "src/EventBus/Extensions/EventBusBuilderExtensions.cs:21",
+            "src/OrderProcessor/Events/GracePeriodConfirmedIntegrationEvent.cs:5",
+            "src/Ordering.API/Application/IntegrationEvents/Events/GracePeriodConfirmedIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderPaymentFailedIntegrationEvent .cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderPaymentSucceededIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStartedIntegrationEvent.cs:6",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToAwaitingValidationIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToCancelledIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToShippedIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedToStockConfirmedIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStatusChangedTosubmittedIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStockConfirmedIntegrationEvent.cs:3",
+            "src/Ordering.API/Application/IntegrationEvents/Events/OrderStockRejectedIntegrationEvent.cs:3",
+            "src/PaymentProcessor/IntegrationEvents/Events/OrderPaymentFailedIntegrationEvent.cs:3",
+            "src/PaymentProcessor/IntegrationEvents/Events/OrderPaymentSucceededIntegrationEvent.cs:3",
+            "src/PaymentProcessor/IntegrationEvents/Events/OrderStatusChangedToStockConfirmedIntegrationEvent.cs:3",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToAwaitingValidationIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToCancelledIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToPaidIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToShippedIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToStockConfirmedIntegrationEvent.cs:5",
+            "src/WebApp/Services/OrderStatus/IntegrationEvents/Events/OrderStatusChangedToSubmittedIntegrationEvent.cs:5",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToPaidIntegrationEvent.cs:3",
+            "src/Webhooks.API/IntegrationEvents/OrderStatusChangedToShippedIntegrationEvent.cs:3",
+            "src/Webhooks.API/IntegrationEvents/ProductPriceChangedIntegrationEvent.cs:3"
+          ],
+          "call_tokens": 26,
+          "result_tokens": 1694,
+          "output_lines": 33,
+          "output_chars": 5926,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-flow-cancel-order",
+      "category": "flow",
+      "question": "What happens when an order is cancelled through the Ordering API (PUT api/orders/cancel)?",
+      "roslyn": {
+        "calls": 3,
+        "tokens": 1843,
+        "cumulative_tokens": 4103,
+        "chars": 6298
+      },
+      "baseline": {
+        "calls": 9,
+        "tokens": 4917,
+        "cumulative_tokens": 23701,
+        "chars": 16380
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 47,
+        "cumulative_tokens": 47,
+        "chars": 86
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "CancelOrderCommandHandler",
+          "SetCancelledStatus",
+          "OrderCancelledDomainEvent",
+          "OrderCancelledDomainEventHandler",
+          "OrderStatusChangedToCancelledIntegrationEvent",
+          "DispatchDomainEventsAsync"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "eShop wraps commands in IdentifiedCommand<T, R> for idempotency. trace_flow from the endpoint fans out to every IdentifiedCommandHandler<,> and can't resolve the inner `Send(command.Command)`, and DispatchDomainEventsAsync publishes events as plain INotification, so the CallThread plan restarts trace_flow from the command and then from the domain event (both named in the earlier answers). The baseline reads only the parts of OrdersApi.cs and OrderingContext.cs it needs.",
+      "roslyn_calls": [
+        {
+          "tool": "trace_flow",
+          "args": {
+            "start": "PUT /api/orders/cancel"
+          },
+          "is_error": false,
+          "ms": 597,
+          "call_tokens": 13,
+          "result_tokens": 900,
+          "output_lines": 21,
+          "output_chars": 3148,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "trace_flow",
+          "args": {
+            "start": "CancelOrderCommand"
+          },
+          "is_error": false,
+          "ms": 17,
+          "call_tokens": 12,
+          "result_tokens": 422,
+          "output_lines": 16,
+          "output_chars": 1476,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "trace_flow",
+          "args": {
+            "start": "OrderCancelledDomainEvent",
+            "depth": 2
+          },
+          "is_error": false,
+          "ms": 12,
+          "call_tokens": 17,
+          "result_tokens": 479,
+          "output_lines": 15,
+          "output_chars": 1674,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "\"/cancel\"",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Ordering.API/Apis/OrdersApi.cs:11"
+          ],
+          "call_tokens": 22,
+          "result_tokens": 25,
+          "output_lines": 1,
+          "output_chars": 86,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Apis/OrdersApi.cs",
+            "offset": 1,
+            "limit": 50
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 22,
+          "result_tokens": 620,
+          "output_lines": 50,
+          "output_chars": 2170,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "class CancelOrderCommandHandler",
+            "type": "cs",
+            "output_mode": "files_with_matches"
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs:4"
+          ],
+          "call_tokens": 28,
+          "result_tokens": 23,
+          "output_lines": 2,
+          "output_chars": 79,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 25,
+          "result_tokens": 527,
+          "output_lines": 48,
+          "output_chars": 1843,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 2332,
+          "output_lines": 186,
+          "output_chars": 8162,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "INotificationHandler<OrderCancelledDomainEvent>",
+            "type": "cs",
+            "output_mode": "files_with_matches"
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs:4"
+          ],
+          "call_tokens": 32,
+          "result_tokens": 28,
+          "output_lines": 2,
+          "output_chars": 97,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 30,
+          "result_tokens": 542,
+          "output_lines": 33,
+          "output_chars": 1896,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "Task<bool> SaveEntitiesAsync",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.Domain/SeedWork/IUnitOfWork.cs:6",
+            "src/Ordering.Infrastructure/OrderingContext.cs:47"
+          ],
+          "call_tokens": 27,
+          "result_tokens": 77,
+          "output_lines": 2,
+          "output_chars": 269,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.Infrastructure/OrderingContext.cs",
+            "offset": 40,
+            "limit": 30
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 26,
+          "result_tokens": 508,
+          "output_lines": 30,
+          "output_chars": 1778,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-impact-update-basket",
+      "category": "impact",
+      "question": "If I change the signature of IBasketRepository.UpdateBasketAsync, what has to change, tests included?",
+      "roslyn": {
+        "calls": 2,
+        "tokens": 339,
+        "cumulative_tokens": 428,
+        "chars": 1028
+      },
+      "baseline": {
+        "calls": 7,
+        "tokens": 7753,
+        "cumulative_tokens": 25478,
+        "chars": 26652
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 447,
+        "cumulative_tokens": 447,
+        "chars": 1479
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [],
+        "roslyn_errors": [],
+        "roslyn_locations": {
+          "truth": 7,
+          "found": 7,
+          "reported": 7,
+          "false_positives": 0,
+          "missing": []
+        },
+        "grep_locations": {
+          "truth": 7,
+          "found": 7,
+          "reported": 12,
+          "false_positives": 5,
+          "missing": []
+        }
+      },
+      "notes": "WebApp has its own unrelated BasketService.UpdateBasketAsync (a gRPC client wrapper); the baseline has to read those files to rule them out.",
+      "roslyn_calls": [
+        {
+          "tool": "find_implementations",
+          "args": {
+            "symbol": "IBasketRepository.UpdateBasketAsync"
+          },
+          "is_error": false,
+          "ms": 3,
+          "call_tokens": 20,
+          "result_tokens": 69,
+          "output_lines": 3,
+          "output_chars": 239,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "find_references",
+          "args": {
+            "symbol": "IBasketRepository.UpdateBasketAsync",
+            "includeTests": true
+          },
+          "is_error": false,
+          "ms": 67,
+          "call_tokens": 24,
+          "result_tokens": 226,
+          "output_lines": 13,
+          "output_chars": 789,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "UpdateBasketAsync",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Basket.API/Grpc/BasketService.cs:50",
+            "src/Basket.API/Repositories/IBasketRepository.cs:8",
+            "src/Basket.API/Repositories/RedisBasketRepository.cs:34",
+            "src/WebApp/Services/BasketService.cs:20",
+            "src/WebApp/Services/BasketService.cs:34",
+            "src/WebApp/Services/BasketState.cs:54",
+            "src/WebApp/Services/BasketState.cs:73",
+            "tests/Basket.FunctionalTests/RedisBasketRepositoryTests.cs:27",
+            "tests/Basket.UnitTests/BasketServiceTests.cs:72",
+            "tests/Basket.UnitTests/BasketServiceTests.cs:84",
+            "tests/Basket.UnitTests/BasketServiceTests.cs:101",
+            "tests/Basket.UnitTests/BasketServiceTests.cs:108"
+          ],
+          "call_tokens": 24,
+          "result_tokens": 423,
+          "output_lines": 12,
+          "output_chars": 1479,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Basket.API/Grpc/BasketService.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 16,
+          "result_tokens": 1180,
+          "output_lines": 111,
+          "output_chars": 4127,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Basket.API/Repositories/RedisBasketRepository.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 21,
+          "result_tokens": 654,
+          "output_lines": 56,
+          "output_chars": 2286,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/WebApp/Services/BasketService.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 16,
+          "result_tokens": 504,
+          "output_lines": 49,
+          "output_chars": 1764,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/WebApp/Services/BasketState.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 16,
+          "result_tokens": 2079,
+          "output_lines": 172,
+          "output_chars": 7276,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "tests/Basket.FunctionalTests/RedisBasketRepositoryTests.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 23,
+          "result_tokens": 590,
+          "output_lines": 51,
+          "output_chars": 2063,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "tests/Basket.UnitTests/BasketServiceTests.cs"
+          },
+          "phase": "verify",
+          "call_tokens": 19,
+          "result_tokens": 2188,
+          "output_lines": 153,
+          "output_chars": 7657,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-describe-order",
+      "category": "structure",
+      "question": "What operations does the Order aggregate (Ordering.Domain) expose?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 652,
+        "cumulative_tokens": 652,
+        "chars": 2247
+      },
+      "baseline": {
+        "calls": 2,
+        "tokens": 2399,
+        "cumulative_tokens": 2443,
+        "chars": 8234
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 44,
+        "cumulative_tokens": 44,
+        "chars": 72
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "SetCancelledStatus",
+          "SetPaidStatus",
+          "AddOrderItem",
+          "SetShippedStatus",
+          "SetAwaitingValidationStatus"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "`Order` is ambiguous (domain class and a query DTO); CallThread describes both in one answer.",
+      "roslyn_calls": [
+        {
+          "tool": "describe_symbol",
+          "args": {
+            "symbol": "Order"
+          },
+          "is_error": false,
+          "ms": 26,
+          "call_tokens": 10,
+          "result_tokens": 642,
+          "output_lines": 42,
+          "output_chars": 2247,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "class Order\\b",
+            "type": "cs",
+            "output_mode": "files_with_matches"
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs:5"
+          ],
+          "call_tokens": 23,
+          "result_tokens": 21,
+          "output_lines": 2,
+          "output_chars": 72,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 2332,
+          "output_lines": 186,
+          "output_chars": 8162,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-callers-set-paid",
+      "category": "flow",
+      "question": "What chain of calls leads to an order being marked as paid (Order.SetPaidStatus)?",
+      "roslyn": {
+        "calls": 2,
+        "tokens": 235,
+        "cumulative_tokens": 336,
+        "chars": 712
+      },
+      "baseline": {
+        "calls": 4,
+        "tokens": 1104,
+        "cumulative_tokens": 2648,
+        "chars": 3453
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 84,
+        "cumulative_tokens": 84,
+        "chars": 211
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "OrderPaymentSucceededIntegrationEventHandler"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "`callers` stops at the MediatR handler; message_handlers then shows who sends the command.",
+      "roslyn_calls": [
+        {
+          "tool": "callers",
+          "args": {
+            "symbol": "Order.SetPaidStatus",
+            "depth": 4
+          },
+          "is_error": false,
+          "ms": 482,
+          "call_tokens": 14,
+          "result_tokens": 87,
+          "output_lines": 3,
+          "output_chars": 302,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "message_handlers",
+          "args": {
+            "message": "SetPaidOrderStatusCommand"
+          },
+          "is_error": false,
+          "ms": 8,
+          "call_tokens": 16,
+          "result_tokens": 118,
+          "output_lines": 3,
+          "output_chars": 410,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "SetPaidStatus\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "locate",
+          "hits": [
+            "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs:30",
+            "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs:119"
+          ],
+          "call_tokens": 23,
+          "result_tokens": 61,
+          "output_lines": 2,
+          "output_chars": 211,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 27,
+          "result_tokens": 579,
+          "output_lines": 51,
+          "output_chars": 2025,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Grep",
+          "args": {
+            "pattern": "new SetPaidOrderStatusCommand\\(",
+            "type": "cs",
+            "output_mode": "content",
+            "-n": true
+          },
+          "phase": "verify",
+          "hits": [
+            "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderPaymentSucceededIntegrationEventHandler.cs:12"
+          ],
+          "call_tokens": 28,
+          "result_tokens": 52,
+          "output_lines": 1,
+          "output_chars": 180,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Application/IntegrationEvents/EventHandling/OrderPaymentSucceededIntegrationEventHandler.cs"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 37,
+          "result_tokens": 297,
+          "output_lines": 23,
+          "output_chars": 1037,
+          "output_truncated_by_server": false
+        }
+      ]
+    },
+    {
+      "id": "es-project-deps",
+      "category": "structure",
+      "question": "Which projects does Ordering.API depend on, directly and transitively?",
+      "roslyn": {
+        "calls": 1,
+        "tokens": 1011,
+        "cumulative_tokens": 1011,
+        "chars": 3520
+      },
+      "baseline": {
+        "calls": 5,
+        "tokens": 1277,
+        "cumulative_tokens": 3925,
+        "chars": 4136
+      },
+      "grep_only": {
+        "calls": 1,
+        "tokens": 24,
+        "cumulative_tokens": 24,
+        "chars": 36
+      },
+      "check": {
+        "roslyn_missing_facts": [],
+        "baseline_missing_facts": [],
+        "grep_only_missing_facts": [
+          "Ordering.Domain",
+          "Ordering.Infrastructure",
+          "EventBusRabbitMQ",
+          "IntegrationEventLogEF",
+          "eShop.ServiceDefaults",
+          "EventBus"
+        ],
+        "roslyn_errors": []
+      },
+      "notes": "project_graph answers for the whole solution at once (useful later, but more than this question needs).",
+      "roslyn_calls": [
+        {
+          "tool": "project_graph",
+          "args": {},
+          "is_error": false,
+          "ms": 9,
+          "call_tokens": 5,
+          "result_tokens": 1006,
+          "output_lines": 51,
+          "output_chars": 3520,
+          "output_truncated_by_server": false
+        }
+      ],
+      "baseline_calls": [
+        {
+          "tool": "Glob",
+          "args": {
+            "pattern": "src/Ordering.API/*.csproj"
+          },
+          "phase": "locate",
+          "hits": [],
+          "call_tokens": 13,
+          "result_tokens": 11,
+          "output_lines": 1,
+          "output_chars": 36,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.API/Ordering.API.csproj"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 16,
+          "result_tokens": 627,
+          "output_lines": 45,
+          "output_chars": 2194,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/Ordering.Infrastructure/Ordering.Infrastructure.csproj"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 23,
+          "result_tokens": 169,
+          "output_lines": 17,
+          "output_chars": 589,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/EventBusRabbitMQ/EventBusRabbitMQ.csproj"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 19,
+          "result_tokens": 220,
+          "output_lines": 22,
+          "output_chars": 768,
+          "output_truncated_by_server": false
+        },
+        {
+          "tool": "Read",
+          "args": {
+            "file_path": "src/IntegrationEventLogEF/IntegrationEventLogEF.csproj"
+          },
+          "phase": "verify",
+          "hits": [],
+          "call_tokens": 22,
+          "result_tokens": 157,
+          "output_lines": 17,
+          "output_chars": 549,
+          "output_truncated_by_server": false
+        }
+      ]
+    }
+  ]
+}

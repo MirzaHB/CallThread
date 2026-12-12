@@ -1,0 +1,151 @@
+{
+  "questions": [
+    {
+      "id": "ss-callers-placeasync",
+      "category": "references",
+      "question": "Where is OrderService.PlaceAsync called from in production code?",
+      "truth": {
+        "locations": [
+          "src/Shop.Api/Controllers/OrdersController.cs:15",
+          "src/Shop.Api/Controllers/OrdersController.cs:32",
+          "src/Shop.Api/QuickBuyEndpoint.cs:10",
+          "src/Shop.Application/Orders/PlaceOrderCommand.cs:13"
+        ],
+        "facts": [
+          {"label": "OrdersController.Create", "roslyn": "OrdersController.Create", "baseline": "Task<IActionResult> Create("},
+          {"label": "OrdersController.Reorder", "roslyn": "OrdersController.Reorder", "baseline": "Task<IActionResult> Reorder("},
+          {"label": "QuickBuyEndpoint.Handle", "roslyn": "QuickBuyEndpoint.Handle", "baseline": "Task<IResult> Handle("},
+          {"label": "PlaceOrderHandler.Handle", "roslyn": "PlaceOrderHandler.Handle", "baseline": "Task<Guid> Handle(PlaceOrderCommand"}
+        ]
+      },
+      "roslyn": [
+        {"tool": "find_references", "args": {"symbol": "OrderService.PlaceAsync"}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "PlaceAsync", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["tests/", "OrderService.cs"]}
+      ],
+      "notes": "The baseline reads each calling file to learn which method the call sits in and that `orders` is an IOrderService (calls go through the interface, so the class name never appears at the call site)."
+    },
+    {
+      "id": "ss-impl-inventory",
+      "category": "implementations",
+      "question": "What implements IInventoryClient?",
+      "truth": {
+        "facts": [
+          {"label": "HttpInventoryClient", "roslyn": "HttpInventoryClient", "baseline": "class HttpInventoryClient(HttpClient http) : IInventoryClient"}
+        ]
+      },
+      "roslyn": [
+        {"tool": "find_implementations", "args": {"symbol": "IInventoryClient"}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "IInventoryClient", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: a single grep already shows the `class X : IInventoryClient` line, so the baseline needs no reads. Expect little or no saving."
+    },
+    {
+      "id": "ss-flow-post-orders",
+      "category": "flow",
+      "question": "What happens when POST /api/orders is called? Trace the call chain down to storage and events.",
+      "truth": {
+        "facts": [
+          "OrderValidator", "HttpInventoryClient", "InMemoryOrderRepository", "MarkPlaced", "OrderPlacedEmailHandler", "OrderPlacedAuditHandler",
+          {"label": "DiscountPolicies.FromCode", "roslyn": "DiscountPolicies.FromCode", "baseline": "DiscountPolicy FromCode("}
+        ]
+      },
+      "roslyn": [
+        {"tool": "trace_flow", "args": {"start": "POST /api/orders"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "api/orders", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Api/Controllers/OrdersController.cs"}},
+        {"tool": "Grep", "args": {"pattern": "class \\w+.*:\\s*.*IOrderService\\b", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Application/OrderService.cs"}},
+        {"tool": "Grep", "args": {"pattern": "class \\w+.*:\\s*.*\\b(IOrderValidator|IInventoryClient|IOrderRepository)\\b", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Grep", "args": {"pattern": "<IOrderRepository", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Domain/Orders/IOrderValidator.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Infrastructure/HttpInventoryClient.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Infrastructure/InMemoryOrderRepository.cs"}},
+        {"tool": "Grep", "args": {"pattern": "class DiscountPolicies|void MarkPlaced|INotificationHandler<OrderPlaced>", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Domain/Pricing/DiscountPolicy.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Domain/Orders/Order.Status.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Application/Orders/OrderPlaced.cs"}}
+      ],
+      "notes": "trace_flow starts from the route and resolves interfaces through DI registrations and Publish to its notification handlers. The baseline follows each interface to its implementation by grepping for `class X : IFoo`, and checks which of the two IOrderRepository implementations is registered."
+    },
+    {
+      "id": "ss-messages-place-order",
+      "category": "flow",
+      "question": "Who handles PlaceOrderCommand, and where is it sent from?",
+      "truth": {
+        "facts": [
+          {"label": "PlaceOrderHandler", "roslyn": "PlaceOrderHandler.Handle", "baseline": "class PlaceOrderHandler"},
+          {"label": "RecurringOrderJob.ExecuteAsync", "roslyn": "RecurringOrderJob.ExecuteAsync", "baseline": "Task ExecuteAsync("}
+        ]
+      },
+      "roslyn": [
+        {"tool": "message_handlers", "args": {"message": "PlaceOrderCommand"}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "PlaceOrderCommand", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["DependencyInjection.cs", "PlaceOrderCommand.cs"]}
+      ],
+      "notes": "The grep line shows the handler's class declaration, but the sender's enclosing method needs a read."
+    },
+    {
+      "id": "ss-impact-addasync",
+      "category": "impact",
+      "question": "If I add a parameter to IOrderRepository.AddAsync, what code has to change?",
+      "truth": {
+        "locations": [
+          "src/Shop.Infrastructure/InMemoryOrderRepository.cs:13",
+          "src/Shop.Infrastructure/EfOrderRepository.cs:11",
+          "src/Shop.Application/OrderService.cs:38"
+        ],
+        "facts": ["InMemoryOrderRepository", "EfOrderRepository", {"label": "OrderService.PlaceAsync", "roslyn": "OrderService.PlaceAsync", "baseline": "await repository.AddAsync(order, ct);"}]
+      },
+      "roslyn": [
+        {"tool": "find_implementations", "args": {"symbol": "IOrderRepository.AddAsync"}},
+        {"tool": "find_references", "args": {"symbol": "IOrderRepository.AddAsync", "includeTests": true}}
+      ],
+      "baseline": [
+        {"id": "g1", "phase": "locate", "tool": "Grep", "args": {"pattern": "AddAsync", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "ReadHits", "from": "g1", "exclude": ["IOrderRepository.cs"]}
+      ],
+      "notes": "The generic IRepository<T>.AddAsync (used for audit entries) matches the same grep; the baseline reads those files to rule them out."
+    },
+    {
+      "id": "ss-hierarchy-discount",
+      "category": "hierarchy",
+      "question": "Which classes derive from DiscountPolicy, directly or indirectly?",
+      "truth": {
+        "facts": ["PercentageDiscount", "NoDiscount", "LoyaltyDiscount"]
+      },
+      "roslyn": [
+        {"tool": "type_hierarchy", "args": {"symbol": "DiscountPolicy", "direction": "down"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": ":\\s*DiscountPolicy\\b", "type": "cs", "output_mode": "content", "-n": true}},
+        {"tool": "Grep", "args": {"pattern": ":\\s*(PercentageDiscount|NoDiscount)\\b", "type": "cs", "output_mode": "content", "-n": true}}
+      ],
+      "notes": "Control case: the whole hierarchy is in one small file, so two greps find it."
+    },
+    {
+      "id": "ss-describe-order",
+      "category": "structure",
+      "question": "What members does Order have, across all its partial files?",
+      "truth": {
+        "facts": ["MarkPlaced", "Cancel", "Subtotal", "DiscountCode", "Status", "Customer"]
+      },
+      "roslyn": [
+        {"tool": "describe_symbol", "args": {"symbol": "Order"}}
+      ],
+      "baseline": [
+        {"phase": "locate", "tool": "Grep", "args": {"pattern": "partial class Order\\b", "type": "cs", "output_mode": "files_with_matches"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Domain/Orders/Order.cs"}},
+        {"tool": "Read", "args": {"file_path": "src/Shop.Domain/Orders/Order.Status.cs"}}
+      ]
+    }
+  ]
+}

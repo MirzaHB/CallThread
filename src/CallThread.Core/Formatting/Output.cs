@@ -18,6 +18,12 @@ public sealed class Output(int maxChars)
 
     public int Count => _lines.Count;
 
+    /// <summary>The lines written so far.</summary>
+    public IReadOnlyList<string> Lines => _lines;
+
+    /// <summary>Characters written so far (including newlines), to plan what fits in the budget.</summary>
+    public int Length => _lines.Sum(l => l.Length + 1);
+
     /// <summary>Renders, truncating at the budget. <paramref name="narrowHint"/> is appended when lines were dropped.</summary>
     public string Render(string? narrowHint = null)
     {

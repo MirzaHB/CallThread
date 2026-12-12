@@ -1,0 +1,10 @@
+T:Shop.Domain.Orders.Order — 16 refs in 6 files
+Shop.Application (5)
+  src/Shop.Application/OrderService.cs: 11, 13, 22, 34, 43
+Shop.Domain (3)
+  src/Shop.Domain/Orders/Customer.cs: 9
+  src/Shop.Domain/Orders/IOrderRepository.cs: 5, 6
+Shop.Infrastructure (8)
+  src/Shop.Infrastructure/EfOrderRepository.cs: 8, 11
+  src/Shop.Infrastructure/InMemoryOrderRepository.cs: 8, 10, 13
+  src/Shop.Infrastructure/ShopDbContext.cs: 8, 14

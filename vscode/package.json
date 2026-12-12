@@ -1,0 +1,247 @@
+{
+  "name": "callthread-change-impact",
+  "displayName": "CallThread Change Impact",
+  "description": "Shows how your pending C# changes connect across the codebase: changed members, their callers, API endpoints, EF entities and frontend calls, computed by the Roslyn compiler.",
+  "version": "0.1.0",
+  "publisher": "callthread",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MirzaHB/CallThread"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization",
+    "SCM Providers"
+  ],
+  "keywords": [
+    "csharp",
+    "roslyn",
+    "mcp",
+    "impact analysis",
+    "dotnet"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.{sln,slnx,csproj}"
+  ],
+  "contributes": {
+    "views": {
+      "scm": [
+        {
+          "id": "callThread.changeImpact",
+          "name": "Change Impact",
+          "icon": "media/impact.svg",
+          "contextualTitle": "CallThread"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "callThread.changeImpact",
+        "contents": "No pending C# changes.\n[Refresh](command:callThread.refresh)\n[Show demo data](command:callThread.showDemo)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "callThread.refresh",
+        "title": "Refresh Change Impact",
+        "category": "CallThread",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "callThread.openGraph",
+        "title": "Open Impact Graph",
+        "category": "CallThread",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "callThread.selectScope",
+        "title": "Choose Changes to Analyze…",
+        "category": "CallThread",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "callThread.showDemo",
+        "title": "Show Demo Data",
+        "category": "CallThread"
+      },
+      {
+        "command": "callThread.restartServer",
+        "title": "Restart Server",
+        "category": "CallThread"
+      },
+      {
+        "command": "callThread.showLog",
+        "title": "Show Log",
+        "category": "CallThread"
+      },
+      {
+        "command": "callThread.openNode",
+        "title": "Open Location",
+        "category": "CallThread"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "callThread.selectScope",
+          "when": "view == callThread.changeImpact",
+          "group": "navigation@1"
+        },
+        {
+          "command": "callThread.openGraph",
+          "when": "view == callThread.changeImpact",
+          "group": "navigation@2"
+        },
+        {
+          "command": "callThread.refresh",
+          "when": "view == callThread.changeImpact",
+          "group": "navigation@3"
+        },
+        {
+          "command": "callThread.showDemo",
+          "when": "view == callThread.changeImpact",
+          "group": "more@1"
+        },
+        {
+          "command": "callThread.restartServer",
+          "when": "view == callThread.changeImpact",
+          "group": "more@2"
+        },
+        {
+          "command": "callThread.showLog",
+          "when": "view == callThread.changeImpact",
+          "group": "more@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "callThread.openNode",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CallThread",
+      "properties": {
+        "callThread.server.command": {
+          "type": "string",
+          "default": "dnx",
+          "markdownDescription": "Command that starts the CallThread MCP server. Defaults to `dnx` (downloads the tool from NuGet on first use). For a local build use `dotnet`.",
+          "scope": "machine-overridable"
+        },
+        "callThread.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "CallThread",
+            "--yes",
+            "--",
+            "--solution",
+            "${workspaceFolder}"
+          ],
+          "markdownDescription": "Arguments for `#callThread.server.command#`. `${workspaceFolder}` is replaced with the workspace folder path. For a local build: `[\"run\", \"--project\", \"/path/to/src/CallThread.Server\", \"--no-build\", \"--\", \"--solution\", \"${workspaceFolder}\"]`.",
+          "scope": "machine-overridable"
+        },
+        "callThread.dataSource": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "server",
+            "demo"
+          ],
+          "enumDescriptions": [
+            "Use the server's change_impact tool when available, otherwise list changed files from git.",
+            "Always use the server; show an error if it is unavailable.",
+            "Always show the bundled demo data (useful to try the UI)."
+          ],
+          "default": "auto",
+          "description": "Where change impact data comes from."
+        },
+        "callThread.scope": {
+          "type": "string",
+          "enum": [
+            "working",
+            "staged",
+            "branch"
+          ],
+          "enumDescriptions": [
+            "Staged and unstaged changes compared with HEAD.",
+            "Only staged changes.",
+            "Everything on this branch compared with the base branch (what a push or PR would contain)."
+          ],
+          "default": "working",
+          "description": "Which changes to analyze."
+        },
+        "callThread.baseRef": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Base ref for the `branch` scope. Empty means the branch's upstream, else `origin/HEAD`, else `main`."
+        },
+        "callThread.depth": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 12,
+          "description": "How many caller hops to walk up from each changed member."
+        },
+        "callThread.maxNodes": {
+          "type": "integer",
+          "default": 200,
+          "minimum": 10,
+          "maximum": 2000,
+          "description": "Maximum nodes in the impact graph."
+        },
+        "callThread.includeTests": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include callers in test projects."
+        },
+        "callThread.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Refresh when files are saved or the git state changes."
+        },
+        "callThread.requestTimeoutSeconds": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 5,
+          "description": "Timeout for a single server request (the first request also waits for the solution to load)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "package": "npm run check && node esbuild.mjs --production && vsce package --no-dependencies --out dist/callthread-change-impact.vsix",
+    "vscode:prepublish": "node esbuild.mjs --production"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

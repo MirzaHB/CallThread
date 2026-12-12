@@ -68,6 +68,14 @@ public sealed class WorkspaceWatcher : IDisposable
 
     private void OnPath(string path, bool structural)
     {
+        // `dotnet restore` rewrites obj/project.assets.json: re-evaluate so restored references are picked up.
+        if (Path.GetFileName(path).Equals("project.assets.json", StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_gate) _projectFiles = true;
+            Signal(overflow: false);
+            return;
+        }
+
         if (IsIgnored(path, _watcher.Path)) return;
 
         var name = Path.GetFileName(path);

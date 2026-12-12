@@ -14,6 +14,7 @@ public sealed partial class CodeQueries(WorkspaceHost host)
 {
     private readonly IIndexReader? _index;
     private SolutionView? _view;
+    private Solution? _healthWarnedFor;
 
     /// <summary>Uses <paramref name="index"/> to answer some tools while the workspace is still loading.</summary>
     public CodeQueries(WorkspaceHost host, IIndexReader? index)
@@ -37,10 +38,58 @@ public sealed partial class CodeQueries(WorkspaceHost host)
         return view;
     }
 
-    /// <summary>Resolves exactly one symbol, or returns the text to show instead (not found / ambiguous).</summary>
-    private static async Task<(ISymbol? Symbol, string? Problem)> ResolveOneAsync(SolutionView view, string input, CancellationToken ct)
+    /// <summary>Up to this many matches for a name are answered together instead of asking which one was meant.</summary>
+    private const int AnswerTogether = 3;
+
+    /// <summary>
+    /// Like <see cref="ResolveOneAsync"/>, but when a name matches 2–3 symbols returns them all so
+    /// the tool can answer for each (saves the caller a round trip to pick one).
+    /// </summary>
+    private static async Task<(ISymbol? Symbol, string? Problem, IReadOnlyList<ISymbol>? Several)> ResolveForAnswerAsync(
+        SolutionView view, string input, CancellationToken ct)
     {
         var resolution = await SymbolResolver.ResolveAsync(view, input, ct).ConfigureAwait(false);
+        if (resolution.Matches.Count is > 1 and <= AnswerTogether)
+            return (null, null, resolution.Matches);
+        var (symbol, problem) = Describe(view, input, resolution);
+        return (symbol, problem, null);
+    }
+
+    /// <summary>Runs <paramref name="answer"/> for each symbol's id and joins the sections, sharing the output budget.</summary>
+    private async Task<string> AnswerEachAsync(string input, IReadOnlyList<ISymbol> symbols, Func<string, Task<string>> answer)
+    {
+        var share = Math.Max(600, Budget / symbols.Count);
+        var o = new Output(int.MaxValue);
+        o.Line($"'{input}' matches {symbols.Count} symbols; answering for each:");
+        foreach (var symbol in symbols)
+        {
+            var section = await answer(SymbolText.Id(symbol)).ConfigureAwait(false);
+            // The joined answer gets one workspace warning from the outer call, not one per section.
+            var lines = section.Split('\n').SkipWhile(l => l.StartsWith('⚠')).ToList();
+            o.Line();
+            var used = 0;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (used + lines[i].Length + 1 > share && i > 0)
+                {
+                    o.Line($"… {lines.Count - i} more lines; call again with this id for the full answer.");
+                    break;
+                }
+
+                used += lines[i].Length + 1;
+                o.Line(lines[i]);
+            }
+        }
+
+        return o.Render();
+    }
+
+    /// <summary>Resolves exactly one symbol, or returns the text to show instead (not found / ambiguous).</summary>
+    private static async Task<(ISymbol? Symbol, string? Problem)> ResolveOneAsync(SolutionView view, string input, CancellationToken ct)
+        => Describe(view, input, await SymbolResolver.ResolveAsync(view, input, ct).ConfigureAwait(false));
+
+    private static (ISymbol? Symbol, string? Problem) Describe(SolutionView view, string input, SymbolResolution resolution)
+    {
         if (resolution.IsUnique) return (resolution.Matches[0], null);
 
         var o = new Output(4000);
@@ -67,12 +116,23 @@ public sealed partial class CodeQueries(WorkspaceHost host)
         return (null, o.Render());
     }
 
-    /// <summary>Wraps a query so workspace problems come back as readable text, not protocol errors.</summary>
-    private static async Task<string> Guard(Func<Task<string>> query)
+    /// <summary>
+    /// Wraps a query so workspace problems come back as readable text, not protocol errors, and
+    /// prefixes a warning when some projects have unresolved references (answers may be incomplete).
+    /// </summary>
+    private async Task<string> Guard(Func<Task<string>> query)
     {
         try
         {
-            return await query().ConfigureAwait(false);
+            var result = await query().ConfigureAwait(false);
+            if (_view is not { } view || ProjectHealth.Warning(view) is not { } warning) return result;
+
+            // A mostly unrestored solution makes most answers wrong, so say it every time. When only a few
+            // projects are affected (e.g. MAUI apps without the workload), say it once per snapshot.
+            var unresolved = ProjectHealth.Check(view).Count;
+            var widespread = unresolved * 2 >= view.PrimaryProjects.Count;
+            if (!widespread && Interlocked.Exchange(ref _healthWarnedFor, view.Solution) == view.Solution) return result;
+            return warning + (widespread ? "" : " (shown once; see workspace_status)") + "\n" + result;
         }
         catch (WorkspaceNotReadyException e)
         {

@@ -1,6 +1,6 @@
 # Roslyn MCP Extension: Project Plan
 
-_Working name: **CallThread** (rename freely). Status: M0 and M1 built (see README.md); next up M2._
+_Working name: **CallThread** (rename freely). Status: M0 to M4 built (19 tools, see README.md), M5 benchmarks in benchmarks/ (76% fewer tokens than grep+read), M6 VS Code extension in vscode/. Next: publish to GitHub/NuGet, M7 frontend linking._
 
 ## 1. Goal
 
@@ -261,7 +261,7 @@ claude mcp add callthread -- dotnet run --project /path/to/CallThread/src/CallTh
 
 **M3, framework awareness (~1 week).** DI index, endpoint index, MediatR handlers, EF model, then `trace_flow` and `feature_map`. This is the differentiator.
 
-**M3.5, SQLite index (~2 to 3 days).** Persist symbols, edges, endpoints, DI and projects (see §5a). Cold-start answers from cache, hash-based incremental refresh. _Status: built (CallThread.Index): symbols, call/implements/inherits/overrides/type-reference edges, projects; cold-start `find_symbol`/`project_graph`. Endpoint, DI and handler tables exist and are filled once the M3 framework indexes are wired in as `IIndexContributor`s. Ids are interned (`names` table) to keep edges small; measured ~0.8 KB per symbol._
+**M3.5, SQLite index (~2 to 3 days).** Persist symbols, edges, endpoints, DI and projects (see §5a). Cold-start answers from cache, hash-based incremental refresh. _Status: built (CallThread.Index): symbols, call/implements/inherits/overrides/type-reference edges, projects; cold-start `find_symbol`/`project_graph`. Endpoint, DI and message-handler tables are filled by `IIndexContributor`s, so those tools also answer at cold start. Ids are interned (`names` table) to keep edges small; measured ~0.8 KB per symbol._
 
 **M4, ship it + change impact (~3 to 4 days).** `change_impact` tool (§5b). NuGet tool packaging with `server.json`, Claude Code plugin + skill, README with install instructions, GitHub Actions for test + pack + publish.
 

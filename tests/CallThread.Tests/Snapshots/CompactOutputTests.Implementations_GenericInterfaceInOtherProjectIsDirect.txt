@@ -1,0 +1,4 @@
+T:MediatR.INotificationHandler`1 — 2 implementations
+src/Shop.Application/Orders/  (Shop.Application)
+  OrderPlacedAuditHandler  OrderPlaced.cs:14
+  OrderPlacedEmailHandler  OrderPlaced.cs:8

@@ -18,7 +18,7 @@ Shop.Api
 ## Requirements
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (also needed to load your solution: CallThread evaluates projects with MSBuild from the installed SDK)
-- A C# solution (`.sln` / `.slnx`) or project (`.csproj`) that restores (`dotnet restore`)
+- A C# solution (`.sln` / `.slnx`) or project (`.csproj`) that restores (`dotnet restore`). If it isn't restored, answers start with a ⚠ line saying so; after you restore, the server reloads by itself
 
 ## Install in Claude Code
 
@@ -64,9 +64,9 @@ Answers stay current while you edit: saved `.cs` changes are applied within abou
 
 ### The index (`.callthread/index.db`)
 
-Loading a large solution with MSBuild can take tens of seconds. CallThread therefore keeps a small SQLite index next to the solution, in `.callthread/index.db`, and answers `find_symbol` and `project_graph` from it instantly while the live workspace is still loading (those answers start with `(from index built …; live analysis still loading)`). Everything else waits for the live workspace, and once it's ready every tool answers live.
+Loading a large solution with MSBuild can take tens of seconds. CallThread therefore keeps a small SQLite index next to the solution, in `.callthread/index.db`, and answers `find_symbol`, `project_graph`, `endpoints`, `di_registrations` (list form) and `message_handlers` from it instantly while the live workspace is still loading (those answers start with `(from index built …; live analysis still loading)`). Everything else waits for the live workspace, and once it's ready every tool answers live.
 
-- **What's stored:** derived facts only. Projects, files with a content hash, every declared type and member (id, kind, signature, location), and relationships between them (calls, implements, inherits, overrides, and types used in signatures). Tables for ASP.NET endpoints, DI registrations and message handlers are reserved for the framework features. No source code, syntax trees or method bodies.
+- **What's stored:** derived facts only. Projects, files with a content hash, every declared type and member (id, kind, signature, location), and relationships between them (calls, implements, inherits, overrides, and types used in signatures). Framework facts too: ASP.NET endpoints (`endpoints`), DI registrations (`di_registrations`) and MediatR-style messages with their handlers and send/publish sites (`messages`, `message_handlers`, `message_dispatches`), stored with the exact text the live tools print so cold-start answers match them. Questions that need the compiler (for example `di_registrations service=…`, which also lists injection sites) wait for the live workspace. No source code, syntax trees or method bodies.
 - **Size:** roughly 0.5 to 1 KB per declared symbol. That's about 0.1 MB for the sample solution, 0.45 MB for CallThread itself (570 symbols), and an estimated few tens of MB for a 50,000-symbol solution.
 - **Freshness:** after the solution loads, and after every change the file watcher picks up, only files whose content hash changed are re-indexed, in the background. Queries never wait for indexing.
 - **Safety:** the folder gets its own `.gitignore` (`*`), so the index is never committed and your `.gitignore` is left alone. An index written by a different CallThread version is deleted and rebuilt. If the folder can't be written, indexing turns itself off and everything else keeps working.
@@ -87,8 +87,8 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `describe_symbol` | Signature, docs, attributes, base types and members of a type or member |
 | `file_outline` | The types and member signatures in a file, with line numbers, without the bodies |
 | `get_source` | The source of one member or type, without the rest of the file |
-| `find_references` | Every usage, grouped by project and file, including calls through interfaces and overrides |
-| `find_implementations` | Implementations of interfaces and interface members, overrides, and derived classes |
+| `find_references` | Every usage, grouped by project and file, including calls through interfaces and overrides. `compact=true` gives one `path: line, line` row per file; over-wide results list every project's count first and name the projects whose details were cut |
+| `find_implementations` | Implementations of interfaces and interface members, overrides, and derived classes, grouped by folder with short names |
 | `type_hierarchy` | Base chain, inherited interfaces and the full derived/implementing tree of a type; what a member overrides/implements and what overrides it |
 | `callers` | Call tree of who calls a method/property, several levels up, including calls through interfaces and base members |
 | `callees` | Call tree of what a method calls, in source order, resolving interface/virtual calls to their implementations |

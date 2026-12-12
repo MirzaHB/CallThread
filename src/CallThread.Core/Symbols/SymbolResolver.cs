@@ -46,7 +46,7 @@ public static partial class SymbolResolver
         }
 
         if (exact.Count > 1)
-            exact = PreferSourceAndTypes(exact);
+            exact = PreferGenericDefinition(PreferSourceAndTypes(exact));
 
         if (exact.Count > 0)
             return new(Order(exact), []);
@@ -173,6 +173,23 @@ public static partial class SymbolResolver
     }
 
     /// <summary>When a name hits both a type and members (e.g. a property named like a type), keep the types.</summary>
+    /// <summary>
+    /// "IHandler" matching both IHandler and IHandler&lt;T&gt; (same namespace, differing only by arity)
+    /// almost always means the generic one, which is what implementations and usages are written against.
+    /// </summary>
+    private static List<ISymbol> PreferGenericDefinition(List<ISymbol> symbols)
+    {
+        if (symbols.Count < 2 || !symbols.All(s => s is INamedTypeSymbol)) return symbols;
+        var types = symbols.Cast<INamedTypeSymbol>().ToList();
+        var first = types[0];
+        var sameFamily = types.All(t => t.Name == first.Name
+            && SymbolEqualityComparer.Default.Equals(t.ContainingSymbol?.OriginalDefinition, first.ContainingSymbol?.OriginalDefinition)
+            || (t.ContainingNamespace?.ToDisplayString() == first.ContainingNamespace?.ToDisplayString() && t.Name == first.Name));
+        if (!sameFamily) return symbols;
+        var maxArity = types.Max(t => t.Arity);
+        return maxArity == 0 ? symbols : [.. types.Where(t => t.Arity == maxArity)];
+    }
+
     private static List<ISymbol> PreferSourceAndTypes(List<ISymbol> symbols)
     {
         var types = symbols.Where(s => s is INamedTypeSymbol).ToList();
