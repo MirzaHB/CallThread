@@ -34,9 +34,9 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         ?? "0.0.0";
 
     public const string Instructions =
-        "Compiler-accurate answers about this C# solution; prefer these tools over grep and reading files for definitions, usages, " +
-        "implementations, call trees, DI/endpoint/message wiring and feature flows (start with trace_flow). " +
-        "Symbols are names (OrderService.PlaceAsync) or the ids results print; reuse ids in follow-up calls. Paths are relative to the solution folder.";
+        "For C# (.cs) code questions (where X is defined, who uses or calls it, what implements it, how an endpoint or feature flows, " +
+        "DI and message wiring, what a change breaks) call these tools before grep or reading files; start feature questions with trace_flow. " +
+        "Symbols are names (OrderService.PlaceAsync) or the ids results print; reuse ids. Paths are relative to the solution folder.";
 
     public static ServerOptions Bind(IConfiguration config)
     {

@@ -44,6 +44,14 @@ public sealed class McpEndToEndTests(SampleShopFixture fixture)
             Assert.False(string.IsNullOrWhiteSpace(t.Description), $"{t.Name} needs a description");
         });
 
+        // Core tools load upfront in Claude Code (no ToolSearch round trip on first use); the rest stay deferred.
+        string[] alwaysLoad = ["trace_flow", "find_symbol", "get_source", "find_references", "callers", "message_handlers"];
+        Assert.All(tools, t =>
+        {
+            var flag = t.ProtocolTool.Meta?["anthropic/alwaysLoad"]?.GetValue<bool>() ?? false;
+            Assert.True(flag == alwaysLoad.Contains(t.Name), $"{t.Name}: anthropic/alwaysLoad is {flag}");
+        });
+
         // Tool definitions and instructions sit in the model's context for the whole session.
         // Keep them small: detailed "which tool when" guidance belongs in the plugin skill.
         var definitionChars = (client.ServerInstructions?.Length ?? 0) + tools.Sum(t =>

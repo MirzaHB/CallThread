@@ -34,11 +34,23 @@ public sealed partial class CodeQueries
                 if (host.IsReloading)
                     freshness += " · re-evaluating project files…";
                 o.Line(freshness);
-                var problems = ProjectHealth.Check(view);
-                if (problems.Count > 0)
+                var problems = ProjectHealth.Check(view, host.LoadMessages);
+                var broken = problems.Where(p => !p.IsSkip).ToList();
+                if (broken.Count > 0)
                 {
-                    o.Line($"{problems.Count} projects have unresolved package references; run `dotnet restore` (the solution reloads by itself afterwards). Results may be incomplete:");
-                    foreach (var p in problems) o.Line($"  {p.Project}: {p.Reason}");
+                    o.Line(broken.All(p => p.Kind == ProjectProblemKind.NotRestored)
+                        ? $"{broken.Count} projects have unresolved package references; run `dotnet restore` (the solution reloads by itself afterwards). Results may be incomplete:"
+                        : $"{broken.Count} projects have unresolved references. Results may be incomplete:");
+                    foreach (var p in broken)
+                        o.Line($"  {p.Project}: {p.Reason}");
+                }
+
+                var skipped = problems.Where(p => p.IsSkip).ToList();
+                if (skipped.Count > 0)
+                {
+                    o.Line($"{Output.Plural(skipped.Count, "project")} skipped (platform or workload; `dotnet restore` alone won't load them):");
+                    foreach (var p in skipped)
+                        o.Line($"  {p.Project}: {p.Reason}; {ProjectHealth.Advice(p)}");
                 }
 
                 break;
@@ -47,7 +59,7 @@ public sealed partial class CodeQueries
                 break;
             default:
                 o.Line($"State: failed · {host.Error}");
-                o.Line("Common fixes: run `dotnet restore`, check the .NET SDK version required by global.json.");
+                o.Line("Check that the .NET SDK version required by global.json is installed (`dotnet --list-sdks`); the load messages below say what MSBuild reported.");
                 break;
         }
 

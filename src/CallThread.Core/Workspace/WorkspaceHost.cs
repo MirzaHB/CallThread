@@ -195,7 +195,7 @@ public sealed partial class WorkspaceHost : IDisposable
 
     private async Task<(MSBuildWorkspace Workspace, Solution Solution)> OpenAsync(bool trackProgress)
     {
-        var workspace = MSBuildWorkspace.Create();
+        var workspace = MSBuildWorkspace.Create(GlobalProperties());
         try
         {
             using var failedHandler = workspace.RegisterWorkspaceFailedHandler(e =>
@@ -229,6 +229,14 @@ public sealed partial class WorkspaceHost : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// MSBuild global properties for loading. Off Windows, Windows-only projects (net*-windows, WPF,
+    /// WinForms) fail evaluation with NETSDK1100 unless EnableWindowsTargeting is set; with it they load
+    /// like any other project (given a restore with the same property).
+    /// </summary>
+    internal static Dictionary<string, string> GlobalProperties()
+        => OperatingSystem.IsWindows() ? [] : new() { ["EnableWindowsTargeting"] = "true" };
 
     /// <summary>Makes <paramref name="solution"/> the served snapshot.</summary>
     private void Publish(Solution solution, string? summary)

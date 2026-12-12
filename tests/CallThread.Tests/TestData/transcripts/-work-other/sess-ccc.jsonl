@@ -1,0 +1,1 @@
+{"type": "assistant", "sessionId": "sess-ccc", "cwd": "/work/other", "timestamp": "2026-12-03T09:00:00Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t0", "name": "Grep", "input": {"pattern": "x", "glob": "*.cs"}}, {"type": "tool_use", "id": "t1", "name": "mcp__callthread__callers", "input": {"symbol": "A.B"}}]}}

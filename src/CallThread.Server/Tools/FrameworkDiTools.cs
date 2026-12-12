@@ -8,7 +8,7 @@ namespace CallThread.Server.Tools;
 public sealed class FrameworkDiTools(CodeQueries queries)
 {
     [McpServerTool(Name = "di_registrations", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("DI (IServiceCollection) registrations, including inside extension methods. With service: what it resolves to, lifetime, and which constructors take it.")]
+    [Description("What is IFoo wired to? DI registrations (also inside extension methods): implementation, lifetime, and which constructors take it. Use instead of grep for AddScoped/AddSingleton.")]
     public Task<string> DiRegistrations(
         [Description("Service type to resolve; omit to list all.")] string? service = null,
         [Description("Only this project.")] string? project = null,
@@ -16,8 +16,9 @@ public sealed class FrameworkDiTools(CodeQueries queries)
         CancellationToken cancellationToken = default)
         => queries.DiRegistrationsAsync(service, project, limit, cancellationToken);
 
+    [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "message_handlers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("MediatR-style messages: handler(s) for each request/notification and where it is sent or published.")]
+    [Description("Who handles this message? MediatR-style requests/notifications: their handlers and where each is sent or published. Use instead of grep for IRequestHandler.")]
     public Task<string> MessageHandlers(
         [Description("Message or handler type; omit to list all.")] string? message = null,
         int limit = 100,

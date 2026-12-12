@@ -1,22 +1,22 @@
 {
   "meta": {
-    "generated": "2026-12-12 02:22 UTC",
-    "callthread_revision": "9669a0a",
+    "generated": "2026-12-12 02:55 UTC",
+    "callthread_revision": "929c82f",
     "tokenizer": "estimate: characters / 3.5",
     "platform": "Linux x86_64, Python 3.13.18",
     "dotnet": "10.0.116"
   },
   "corpus": "sampleshop",
   "description": "The repo's own test fixture: a small layered shop (API, application with MediatR-style messages, domain, EF Core infrastructure, tests). Small, so it shows the floor of the savings. Run with --no-index so the server doesn't write its index into the fixture.",
-  "revision": "9669a0a",
+  "revision": "929c82f",
   "setup_notes": [],
   "solution": "SampleShop.slnx",
-  "cs_files": 25,
-  "cs_lines": 588,
+  "cs_files": 31,
+  "cs_lines": 784,
   "projects": "6",
   "load_seconds": 3.1,
   "compile_errors": "No errors in 6 projects.",
-  "schema_tokens": 5365,
+  "schema_tokens": 3090,
   "questions": [
     {
       "id": "ss-callers-placeasync",
@@ -73,7 +73,7 @@
             "symbol": "OrderService.PlaceAsync"
           },
           "is_error": false,
-          "ms": 454,
+          "ms": 947,
           "call_tokens": 15,
           "result_tokens": 178,
           "output_lines": 11,
@@ -181,7 +181,7 @@
             "symbol": "IInventoryClient"
           },
           "is_error": false,
-          "ms": 23,
+          "ms": 25,
           "call_tokens": 14,
           "result_tokens": 66,
           "output_lines": 5,
@@ -258,7 +258,7 @@
             "start": "POST /api/orders"
           },
           "is_error": false,
-          "ms": 202,
+          "ms": 149,
           "call_tokens": 11,
           "result_tokens": 467,
           "output_lines": 16,
@@ -506,7 +506,7 @@
             "message": "PlaceOrderCommand"
           },
           "is_error": false,
-          "ms": 7,
+          "ms": 8,
           "call_tokens": 14,
           "result_tokens": 71,
           "output_lines": 3,
@@ -615,7 +615,7 @@
             "includeTests": true
           },
           "is_error": false,
-          "ms": 16,
+          "ms": 17,
           "call_tokens": 21,
           "result_tokens": 63,
           "output_lines": 4,
@@ -749,7 +749,7 @@
             "direction": "down"
           },
           "is_error": false,
-          "ms": 6,
+          "ms": 7,
           "call_tokens": 18,
           "result_tokens": 92,
           "output_lines": 5,

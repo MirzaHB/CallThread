@@ -7,8 +7,9 @@ namespace CallThread.Server.Tools;
 [McpServerToolType]
 public sealed class FlowTools(CodeQueries queries)
 {
+    [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "trace_flow", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Best first call for 'how does feature X work': one call tree from an endpoint, method or message type, resolving DI, Send/Publish handlers, EF access and outgoing HTTP.")]
+    [Description("How does feature/endpoint X work? Best first call: one call tree from an endpoint, method or message, resolving DI, Send/Publish handlers, EF and outgoing HTTP. Use instead of reading files one by one.")]
     public Task<string> TraceFlow(
         [Description("Endpoint ('POST /api/orders' or a URL), method, or message type.")] string start,
         int depth = 4,
@@ -18,7 +19,7 @@ public sealed class FlowTools(CodeQueries queries)
         => queries.TraceFlowAsync(start, depth, includeExternal, limit, cancellationToken);
 
     [McpServerTool(Name = "feature_map", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Endpoints, messages, services, entities and their connections for a feature keyword (e.g. 'Orders').")]
+    [Description("What makes up feature X? Endpoints, messages, services, entities and their links for a keyword ('Orders'). Use instead of grepping a feature name.")]
     public Task<string> FeatureMap(
         [Description("Feature name, namespace, folder or route fragment.")] string keyword,
         bool includeTests = false,

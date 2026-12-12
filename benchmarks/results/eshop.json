@@ -1,7 +1,7 @@
 {
   "meta": {
-    "generated": "2026-12-12 02:22 UTC",
-    "callthread_revision": "9669a0a",
+    "generated": "2026-12-12 02:55 UTC",
+    "callthread_revision": "929c82f",
     "tokenizer": "estimate: characters / 3.5",
     "platform": "Linux x86_64, Python 3.13.18",
     "dotnet": "10.0.116"
@@ -16,9 +16,9 @@
   "cs_files": 381,
   "cs_lines": 18043,
   "projects": "25",
-  "load_seconds": 8.1,
+  "load_seconds": 26.2,
   "compile_errors": "No errors in 25 projects.",
-  "schema_tokens": 5365,
+  "schema_tokens": 3090,
   "questions": [
     {
       "id": "es-refs-order-getasync",
@@ -70,7 +70,7 @@
             "symbol": "IOrderRepository.GetAsync"
           },
           "is_error": false,
-          "ms": 652,
+          "ms": 873,
           "call_tokens": 16,
           "result_tokens": 563,
           "output_lines": 27,
@@ -290,7 +290,7 @@
             "symbol": "IIntegrationEventHandler"
           },
           "is_error": false,
-          "ms": 121,
+          "ms": 96,
           "call_tokens": 17,
           "result_tokens": 428,
           "output_lines": 25,
@@ -442,9 +442,9 @@
       "question": "What happens when an order is cancelled through the Ordering API (PUT api/orders/cancel)?",
       "roslyn": {
         "calls": 3,
-        "tokens": 1843,
-        "cumulative_tokens": 4103,
-        "chars": 6298
+        "tokens": 2145,
+        "cumulative_tokens": 4669,
+        "chars": 7354
       },
       "baseline": {
         "calls": 9,
@@ -479,11 +479,11 @@
             "start": "PUT /api/orders/cancel"
           },
           "is_error": false,
-          "ms": 597,
+          "ms": 491,
           "call_tokens": 13,
-          "result_tokens": 900,
-          "output_lines": 21,
-          "output_chars": 3148,
+          "result_tokens": 862,
+          "output_lines": 24,
+          "output_chars": 3015,
           "output_truncated_by_server": false
         },
         {
@@ -492,11 +492,11 @@
             "start": "CancelOrderCommand"
           },
           "is_error": false,
-          "ms": 17,
+          "ms": 16,
           "call_tokens": 12,
-          "result_tokens": 422,
-          "output_lines": 16,
-          "output_chars": 1476,
+          "result_tokens": 762,
+          "output_lines": 23,
+          "output_chars": 2665,
           "output_truncated_by_server": false
         },
         {
@@ -506,7 +506,7 @@
             "depth": 2
           },
           "is_error": false,
-          "ms": 12,
+          "ms": 10,
           "call_tokens": 17,
           "result_tokens": 479,
           "output_lines": 15,
@@ -707,7 +707,7 @@
             "symbol": "IBasketRepository.UpdateBasketAsync"
           },
           "is_error": false,
-          "ms": 3,
+          "ms": 4,
           "call_tokens": 20,
           "result_tokens": 69,
           "output_lines": 3,
@@ -721,7 +721,7 @@
             "includeTests": true
           },
           "is_error": false,
-          "ms": 67,
+          "ms": 17,
           "call_tokens": 24,
           "result_tokens": 226,
           "output_lines": 13,
@@ -875,7 +875,7 @@
             "symbol": "Order"
           },
           "is_error": false,
-          "ms": 26,
+          "ms": 18,
           "call_tokens": 10,
           "result_tokens": 642,
           "output_lines": 42,
@@ -922,9 +922,9 @@
       "question": "What chain of calls leads to an order being marked as paid (Order.SetPaidStatus)?",
       "roslyn": {
         "calls": 2,
-        "tokens": 235,
-        "cumulative_tokens": 336,
-        "chars": 712
+        "tokens": 454,
+        "cumulative_tokens": 774,
+        "chars": 1481
       },
       "baseline": {
         "calls": 4,
@@ -955,11 +955,11 @@
             "depth": 4
           },
           "is_error": false,
-          "ms": 482,
+          "ms": 591,
           "call_tokens": 14,
-          "result_tokens": 87,
-          "output_lines": 3,
-          "output_chars": 302,
+          "result_tokens": 306,
+          "output_lines": 7,
+          "output_chars": 1071,
           "output_truncated_by_server": false
         },
         {
@@ -968,7 +968,7 @@
             "message": "SetPaidOrderStatusCommand"
           },
           "is_error": false,
-          "ms": 8,
+          "ms": 7,
           "call_tokens": 16,
           "result_tokens": 118,
           "output_lines": 3,

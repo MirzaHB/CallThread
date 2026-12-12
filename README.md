@@ -40,7 +40,7 @@ claude mcp add callthread --scope user -- dotnet ~/Desktop/CallThread/src/CallTh
 
 Then open Claude Code in any C# repo. With no `--solution`, the server finds the nearest `.sln`/`.slnx` from the folder Claude Code was started in. Run `/mcp` to check `callthread` is connected, then ask something like "use workspace_status" or "trace POST /api/orders". After changing CallThread's code, run `dotnet build -c Release` again and reconnect it in `/mcp`. Remove it with `claude mcp remove callthread --scope user`.
 
-**2b. Full experience: the plugin (server + skill) from this folder**
+**2b. Full experience: the plugin (server + skill + hook) from this folder**
 
 The plugin starts the server with `dnx CallThread`, so first put your build in a local NuGet feed:
 
@@ -74,11 +74,30 @@ See [vscode/README.md](vscode/README.md) for building and running the extension 
 - If answers start with `⚠ … unresolved references`, run `dotnet restore` in your solution; the server reloads by itself.
 - Logs go to stderr. For more detail add `--log-level Debug` to the server command.
 
+## Check that Claude uses it
+
+Claude only gains from CallThread if it calls the tools instead of grepping. Three nudges push it that way: the tool descriptions and server instructions say which question each tool answers, the plugin's skill gives the rule for C# questions, and the plugin's hook adds a short tip the first time or two Claude greps, globs or reads `.cs` files in a session. To check it works on your repo:
+
+1. In Claude Code, run `/mcp` and confirm `callthread` is connected (with the plugin, `/plugin` also lists the skill and hook).
+2. Ask a few everyday questions without naming the tools, for example "who calls `OrderService.PlaceAsync`?", "what implements `IPaymentGateway`?", "how does `POST /api/orders` work?", "what does my current diff break?".
+3. Count what Claude actually called:
+
+   ```bash
+   python3 scripts/tool-usage.py --project ~/path/to/your/repo        # last 10 sessions in that repo
+   python3 scripts/tool-usage.py --project ~/path/to/your/repo --last 3 --verbose
+   ```
+
+   For each session it prints the callthread calls by tool, the Grep/Glob/Read/Bash calls that targeted `.cs` files, and the share of those C# lookups that went through CallThread. Mostly callthread calls, with a few Reads of files Claude then edits, is the goal. A session with many `Grep .cs` or `Read .cs` and no callthread calls means Claude ignored it; `--verbose` lists those calls so you can see which questions it grepped for.
+
+To see the hook fire, start Claude Code with `claude --debug` and look for the `PreToolUse` hook and its `additionalContext` in the debug output.
+
+**The hook** (`plugin/hooks/csharp-nudge.sh`) never blocks, denies or asks: it only adds context, at most twice per session (`CALLTHREAD_NUDGE_MAX` changes that), and exits silently on anything unexpected. It keeps a small per-session counter under the plugin's data folder and forgets sessions after three days. Turn it off with `CALLTHREAD_NUDGE=0` in the environment Claude Code starts in. It is a POSIX `sh` script, so it runs on macOS and Linux; on Windows it needs Git for Windows (Claude Code runs hooks through Git Bash), and without it the hook simply doesn't run.
+
 ## Install in Claude Code (once published)
 
 ### As a plugin (recommended)
 
-The plugin adds the MCP server and a skill that tells Claude when to use it instead of grep.
+The plugin adds the MCP server, a skill that tells Claude when to use it instead of grep, and a non-blocking hook that reminds Claude when it greps C# files (see [Check that Claude uses it](#check-that-claude-uses-it)).
 
 ```
 /plugin marketplace add MirzaHB/CallThread
@@ -132,7 +151,7 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `find_symbol` | Where something is defined, by full, partial or fuzzy name, with kind and project filters |
 | `describe_symbol` | Signature, docs, attributes, base types and members of a type or member |
 | `file_outline` | The types and member signatures in a file, with line numbers, without the bodies |
-| `get_source` | The source of one member or type, without the rest of the file |
+| `get_source` | The source of one or more members or types (comma-separated, one call), without the rest of the file; `context=true` adds the type's fields and constructor |
 | `find_references` | Every usage, grouped by project and file, including calls through interfaces and overrides. `compact=true` gives one `path: line, line` row per file; over-wide results list every project's count first and name the projects whose details were cut |
 | `find_implementations` | Implementations of interfaces and interface members, overrides, and derived classes, grouped by folder with short names |
 | `type_hierarchy` | Base chain, inherited interfaces and the full derived/implementing tree of a type; what a member overrides/implements and what overrides it |
@@ -177,7 +196,7 @@ dotnet test --project tests/CallThread.Tests
 - `src/CallThread.Core`: workspace loading, symbol resolution and the query engine. Each query returns the exact text a tool sends back.
 - `src/CallThread.Server`: the MCP host (stdio) and thin tool wrappers.
 - `tests/fixtures/SampleShop`: a small multi-project solution (API, application, domain, infrastructure, tests) that the tests run against.
-- `plugin/`: the Claude Code plugin (MCP config + skill). `.claude-plugin/marketplace.json` makes this repo a plugin marketplace.
+- `plugin/`: the Claude Code plugin (MCP config, skill and `hooks/` nudge). `.claude-plugin/marketplace.json` makes this repo a plugin marketplace.
 
 **Snapshot tests.** Tool output is the product, so tests pin it exactly in `tests/CallThread.Tests/Snapshots/*.txt`. After an intended output change, regenerate and review the diff:
 

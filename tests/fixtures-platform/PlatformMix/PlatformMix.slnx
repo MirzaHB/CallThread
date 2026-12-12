@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Core/Core.csproj" />
+    <Project Path="src/Desktop/Desktop.csproj" />
+    <Project Path="src/Mobile/Mobile.csproj" />
+  </Folder>
+</Solution>

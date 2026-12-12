@@ -1,7 +1,7 @@
 {
   "meta": {
-    "generated": "2026-12-12 02:22 UTC",
-    "callthread_revision": "9669a0a",
+    "generated": "2026-12-12 02:55 UTC",
+    "callthread_revision": "929c82f",
     "tokenizer": "estimate: characters / 3.5",
     "platform": "Linux x86_64, Python 3.13.18",
     "dotnet": "10.0.116"
@@ -14,9 +14,9 @@
   "cs_files": 3686,
   "cs_lines": 392860,
   "projects": "40",
-  "load_seconds": 23.1,
+  "load_seconds": 24.1,
   "compile_errors": "No errors in 40 projects.",
-  "schema_tokens": 5365,
+  "schema_tokens": 3090,
   "questions": [
     {
       "id": "nop-callers-order-email",
@@ -61,7 +61,7 @@
             "depth": 3
           },
           "is_error": false,
-          "ms": 8705,
+          "ms": 2059,
           "call_tokens": 27,
           "result_tokens": 452,
           "output_lines": 11,
@@ -329,7 +329,7 @@
             "depth": 5
           },
           "is_error": false,
-          "ms": 99,
+          "ms": 95,
           "call_tokens": 19,
           "result_tokens": 353,
           "output_lines": 9,
@@ -553,7 +553,7 @@
             "symbol": "IPaymentMethod"
           },
           "is_error": false,
-          "ms": 27,
+          "ms": 29,
           "call_tokens": 14,
           "result_tokens": 112,
           "output_lines": 7,
@@ -624,7 +624,7 @@
             "direction": "down"
           },
           "is_error": false,
-          "ms": 23,
+          "ms": 19,
           "call_tokens": 19,
           "result_tokens": 1266,
           "output_lines": 74,
@@ -743,7 +743,7 @@
             "compact": true
           },
           "is_error": false,
-          "ms": 179,
+          "ms": 346,
           "call_tokens": 23,
           "result_tokens": 1429,
           "output_lines": 72,
@@ -966,7 +966,7 @@
             "symbol": "IOrderProcessingService"
           },
           "is_error": false,
-          "ms": 22,
+          "ms": 25,
           "call_tokens": 15,
           "result_tokens": 866,
           "output_lines": 46,
@@ -1043,7 +1043,7 @@
             "symbol": "OrderProcessingService.PlaceOrderAsync"
           },
           "is_error": false,
-          "ms": 19,
+          "ms": 18,
           "call_tokens": 18,
           "result_tokens": 1555,
           "output_lines": 137,

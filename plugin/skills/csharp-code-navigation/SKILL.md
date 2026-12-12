@@ -1,9 +1,11 @@
 ---
 name: csharp-code-navigation
-description: Use for questions about C#/.NET code structure — where a type or member is defined, who calls or references it, call trees and feature flow (trace_flow, feature_map), class hierarchies, what implements an interface, a class's members, a file's outline, how projects depend on each other. Prefer the callthread MCP tools over grep and reading whole files.
+description: Use for any question about C#/.NET code (.cs, .csproj, .sln/.slnx, ASP.NET Core, controllers, endpoints, DI, MediatR, EF Core) — where X is defined, who calls or uses it, what implements an interface, how an endpoint or feature flows, what a change breaks. Call the callthread MCP tools before grep, glob or reading .cs files.
 ---
 
 # Navigating C# code with CallThread
+
+**Rule: for a question about C# code, call a callthread tool before Grep, Glob, `grep`/`rg` or reading a `.cs` file.** Start "how does X work" with `trace_flow`, "who calls/uses X" with `find_references` or `callers`, "what breaks" with `change_impact`. Keep grep for strings, config and comments, and read a file only to edit it.
 
 The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn). Its answers are exact (no grep false positives, no missed usages through interfaces) and much smaller than the files they summarize. Use it first for structural questions; read files only for the code you then need to change.
 
@@ -18,7 +20,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Where is `X` defined? (partial or fuzzy names are fine) | `find_symbol` |
 | What does type/member `X` look like (signature, docs, members, base types)? | `describe_symbol` |
 | What's in this file, without reading it? | `file_outline` |
-| Show me the code of just this one method/type | `get_source` |
+| Show me the code of just these methods/types (several in one call) | `get_source` |
 | Who uses / calls `X`? | `find_references` |
 | What implements this interface, overrides this method, derives from this class? | `find_implementations` |
 | Full inheritance picture: base chain, inherited interfaces, derived tree, what a member overrides/implements | `type_hierarchy` |

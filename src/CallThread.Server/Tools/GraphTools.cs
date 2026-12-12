@@ -8,15 +8,16 @@ namespace CallThread.Server.Tools;
 public sealed class GraphTools(CodeQueries queries)
 {
     [McpServerTool(Name = "type_hierarchy", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Base chain, interfaces and derived tree of a type; for a member, what it overrides/implements and what overrides it.")]
+    [Description("What does X inherit, and what derives from it? Base chain, interfaces and derived tree; for a member, what it overrides/implements and its overrides.")]
     public Task<string> TypeHierarchy(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         [Description("both, up or down.")] string direction = "both",
         CancellationToken cancellationToken = default)
         => queries.TypeHierarchyAsync(symbol, direction, cancellationToken);
 
+    [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "callers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Call tree of who calls a method/property, several levels up, including calls through interfaces.")]
+    [Description("Who calls X? Caller tree several levels up, including calls through interfaces. Use instead of grep for a method name.")]
     public Task<string> Callers(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         int depth = 2,
@@ -26,7 +27,7 @@ public sealed class GraphTools(CodeQueries queries)
         => queries.CallersAsync(symbol, depth, includeTests, limit, cancellationToken);
 
     [McpServerTool(Name = "callees", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Call tree of what a method calls, several levels down; interface calls show their implementations.")]
+    [Description("What does X call? Callee tree several levels down; interface calls show their implementations. Use instead of reading method bodies.")]
     public Task<string> Callees(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         int depth = 2,

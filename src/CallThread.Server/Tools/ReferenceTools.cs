@@ -7,8 +7,9 @@ namespace CallThread.Server.Tools;
 [McpServerToolType]
 public sealed class ReferenceTools(CodeQueries queries)
 {
+    [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "find_references", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Every usage of a type or member, grouped by project and file with the enclosing member; includes calls via interfaces/base members. Use instead of grep for 'who uses X'.")]
+    [Description("Who uses X? Every usage of a type or member by file and enclosing member, including via interfaces/base members. Use instead of grep for a symbol name.")]
     public Task<string> FindReferences(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         bool includeTests = false,
@@ -20,7 +21,7 @@ public sealed class ReferenceTools(CodeQueries queries)
         => queries.FindReferencesAsync(symbol, includeTests, project, showCode, limit, compact, cancellationToken);
 
     [McpServerTool(Name = "find_implementations", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Implementations of an interface or interface member, overrides of a virtual member, or classes derived from a class.")]
+    [Description("What implements IFoo? Implementations of an interface (member), overrides of a virtual member, or derived classes. Use instead of grep for ': IFoo'.")]
     public Task<string> FindImplementations(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         CancellationToken cancellationToken = default)

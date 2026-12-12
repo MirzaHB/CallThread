@@ -11,7 +11,7 @@ namespace CallThread.Server.Tools;
 public sealed class ImpactTools(CodeQueries queries)
 {
     [McpServerTool(Name = "change_impact", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("What might my change break? Maps the git diff to changed C# symbols and walks callers up to endpoints, handlers and hosted services. format=json returns the full graph.")]
+    [Description("What might my change break? Maps the git diff to changed C# symbols and walks callers up to endpoints, handlers and hosted services. Use instead of grepping callers by hand; format=json gives the graph.")]
     public async Task<CallToolResult> ChangeImpact(
         [Description("working (default, uncommitted vs HEAD), staged, or branch (vs merge base with base).")] string scope = "working",
         [Description("Git ref for scope=branch.")] string? @base = null,

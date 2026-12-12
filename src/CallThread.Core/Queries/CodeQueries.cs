@@ -125,11 +125,11 @@ public sealed partial class CodeQueries(WorkspaceHost host)
         try
         {
             var result = await query().ConfigureAwait(false);
-            if (_view is not { } view || ProjectHealth.Warning(view) is not { } warning) return result;
+            if (_view is not { } view || ProjectHealth.Warning(view, host.LoadMessages) is not { } warning) return result;
 
             // A mostly unrestored solution makes most answers wrong, so say it every time. When only a few
             // projects are affected (e.g. MAUI apps without the workload), say it once per snapshot.
-            var unresolved = ProjectHealth.Check(view).Count;
+            var unresolved = ProjectHealth.Check(view, host.LoadMessages).Count(p => !p.IsSkip);
             var widespread = unresolved * 2 >= view.PrimaryProjects.Count;
             if (!widespread && Interlocked.Exchange(ref _healthWarnedFor, view.Solution) == view.Solution) return result;
             return warning + (widespread ? "" : " (shown once; see workspace_status)") + "\n" + result;

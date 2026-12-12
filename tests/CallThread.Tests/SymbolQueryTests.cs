@@ -1,4 +1,5 @@
 using CallThread.Tests.Infrastructure;
+using CallThread.Core.Queries;
 
 namespace CallThread.Tests;
 
@@ -105,4 +106,22 @@ public sealed class SymbolQueryTests(SampleShopFixture fixture)
     [Fact]
     public async Task GetSource_ByPrintedIdWithoutReturnType()
         => Snapshot.Match(await fixture.Queries.GetSourceAsync("M:Shop.Domain.Pricing.LoyaltyDiscount.Describe", ct: _ct));
+
+    [Fact]
+    public async Task GetSource_Batch()
+        => Snapshot.Match(await fixture.Queries.GetSourceAsync("OrderService.PlaceAsync, InMemoryOrderRepository._orders, NoSuchThing", ct: _ct));
+
+    [Fact]
+    public async Task GetSource_BatchSharesLineBudget()
+        => Snapshot.Match(await fixture.Queries.GetSourceAsync("OrderService.PlaceAsync\nOrdersController", maxLines: 25, ct: _ct));
+
+    [Fact]
+    public async Task GetSource_WithContext()
+        => Snapshot.Match(await fixture.Queries.GetSourceAsync("InMemoryOrderRepository.AddAsync", context: true, ct: _ct));
+
+    [Fact]
+    public void SplitSymbolList_KeepsCommasInsideGenericsAndParameters()
+        => Assert.Equal(
+            ["OrderValidator.Validate(OrderRequest, int)", "IdentifiedCommand<T, R>", "Order"],
+            CodeQueries.SplitSymbolList("OrderValidator.Validate(OrderRequest, int), IdentifiedCommand<T, R>;\n Order, Order"));
 }

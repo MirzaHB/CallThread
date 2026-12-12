@@ -8,7 +8,7 @@ namespace CallThread.Server.Tools;
 public sealed class FrameworkWebTools(CodeQueries queries)
 {
     [McpServerTool(Name = "endpoints", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("ASP.NET Core endpoints (controllers and minimal APIs) as 'VERB /route  Handler  path:line'.")]
+    [Description("Which code serves this route? ASP.NET Core endpoints (controllers, minimal APIs) as 'VERB /route  Handler  path:line'. Use instead of grep for routes.")]
     public Task<string> Endpoints(
         [Description("'POST /api/orders', a URL, verb or route fragment.")] string? filter = null,
         [Description("Only this project.")] string? project = null,
@@ -17,7 +17,7 @@ public sealed class FrameworkWebTools(CodeQueries queries)
         => queries.EndpointsAsync(filter, project, limit, cancellationToken);
 
     [McpServerTool(Name = "ef_model", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("EF Core model from source: DbContexts, entities, DbSets, keys, tables and navigations.")]
+    [Description("What is the database model? EF Core DbContexts, entities, keys, tables and navigations. Use instead of reading entity and DbContext files.")]
     public Task<string> EfModel(
         string? context = null,
         string? entity = null,

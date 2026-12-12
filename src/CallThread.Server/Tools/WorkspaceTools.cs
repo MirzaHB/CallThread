@@ -8,12 +8,12 @@ namespace CallThread.Server.Tools;
 public sealed class WorkspaceTools(CodeQueries queries)
 {
     [McpServerTool(Name = "workspace_status", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Loaded solution, readiness, projects, load problems and index state. Call first if other tools report loading or errors.")]
+    [Description("Is the solution loaded? Readiness, projects, load problems and index state. Call if other tools report loading or errors.")]
     public Task<string> WorkspaceStatus(CancellationToken cancellationToken)
         => queries.WorkspaceStatusAsync(cancellationToken);
 
     [McpServerTool(Name = "project_graph", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Projects in dependency order: kind, target framework, path, project references.")]
+    [Description("Which projects exist and what depends on what? Kind, target framework, path, references. Use instead of reading .csproj files.")]
     public Task<string> ProjectGraph(
         [Description("Also list NuGet packages.")] bool includePackages = false,
         CancellationToken cancellationToken = default)

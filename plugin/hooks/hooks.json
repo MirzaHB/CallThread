@@ -1,0 +1,18 @@
+{
+  "description": "Non-blocking reminder to use CallThread when Claude searches or reads C# files. Never denies or asks; at most two reminders per session. Disable with CALLTHREAD_NUDGE=0.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Grep|Glob|Bash|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/csharp-nudge.sh\"",
+            "timeout": 5,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}
