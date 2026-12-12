@@ -11,6 +11,9 @@ namespace CallThread.Tests;
 /// </summary>
 public sealed class McpEndToEndTests(SampleShopFixture fixture)
 {
+    /// <summary>~3,000 tokens. Measured 8.7k chars after trimming (was 17.2k).</summary>
+    private const int ToolListBudgetChars = 10_500;
+
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     [Fact]
@@ -40,6 +43,13 @@ public sealed class McpEndToEndTests(SampleShopFixture fixture)
             Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint, $"{t.Name} must be annotated read-only");
             Assert.False(string.IsNullOrWhiteSpace(t.Description), $"{t.Name} needs a description");
         });
+
+        // Tool definitions and instructions sit in the model's context for the whole session.
+        // Keep them small: detailed "which tool when" guidance belongs in the plugin skill.
+        var definitionChars = (client.ServerInstructions?.Length ?? 0) + tools.Sum(t =>
+            t.Name.Length + (t.Description?.Length ?? 0) + t.ProtocolTool.InputSchema.GetRawText().Length);
+        Assert.True(definitionChars <= ToolListBudgetChars,
+            $"Tool list is {definitionChars} chars (~{definitionChars / 3.5:F0} tokens), over the {ToolListBudgetChars}-char budget. Shorten descriptions.");
 
         await WaitUntilReadyAsync(client);
 

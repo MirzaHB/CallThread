@@ -1,0 +1,11 @@
+ApproveReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:12
+├─ IReturnRepository.FindAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:44
+├─ ReturnRequest.Approve  src/Shop.Application/Returns/ReturnRequest.cs:15
+│  └─ Entity.AddDomainEvent  src/Shop.Application/Common/Entity.cs:12
+└─ IReturnRepository.SaveAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:47
+   └─ MediatorExtensions.DispatchDomainEventsAsync  src/Shop.Application/Common/Entity.cs:20
+      ├─ Entity.DomainEvents [get]  src/Shop.Application/Common/Entity.cs:10
+      ├─ Entity.ClearDomainEvents  src/Shop.Application/Common/Entity.cs:14
+      └─ IPublisher.Publish(INotification) ⇒ ReturnApprovedDomainEvent (created along this path; medium confidence)
+         └─ ReturnApprovedDomainEvent ⇒ RefundOnReturnApprovedHandler.Handle (published dynamically via IPublisher.Publish(INotification), raised in ReturnRequest.Approve)  src/Shop.Application/Returns/ReturnEvents.cs:11
+depth 4 · 9 nodes · 7 framework calls hidden (includeExternal=true to list)

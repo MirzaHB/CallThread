@@ -144,13 +144,16 @@ public static class FrameworkRows
 
     // ---- messages ----
 
-    /// <summary>Every message that has a handler or is dispatched, ordered by name.</summary>
+    /// <summary>
+    /// Every message that has a handler or is dispatched, ordered by name. A dispatch typed as a base
+    /// type or type parameter (<c>Publish(INotification)</c>, <c>Send(T)</c>) is not a message of its own.
+    /// </summary>
     public static List<MessageRow> FromIndex(SolutionView view, MessageHandlerIndex index)
     {
         var messages = index.Handlers.Select(h => (ITypeSymbol)h.Message)
-            .Concat(index.Dispatches.Select(d => d.Message))
+            .Concat(index.Dispatches.Select(d => d.Message).Where(m => !MessageHandlerIndex.IsDynamic(m)))
             .GroupBy(m => SymbolText.Id(m.OriginalDefinition))
-            .Select(g => g.First())
+            .Select(g => g.First().OriginalDefinition)
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .ToList();
         return messages.Select(m => ToRow(view, index, m)).ToList();
@@ -160,6 +163,34 @@ public static class FrameworkRows
     {
         var handlers = index.ForMessage(message);
         var dispatches = index.DispatchesOf(message);
+        var dispatchRows = dispatches.Select(d => new MessageDispatchRow(
+                d.Kind switch { "notification" => "published", "stream" => "streamed", _ => "sent" },
+                d.Caller is null ? "?" : CallerName(d.Caller),
+                view.Format(d.Location)))
+            .ToList();
+        if (dispatches.Count == 0)
+        {
+            // Re-sent by a generic wrapper handler (IdentifiedCommandHandler<T, R>: Send(message.Command)).
+            dispatchRows.AddRange(index.ForwardedDispatchesOf(message).Select(f => new MessageDispatchRow(
+                "sent", f.Wrapper.Display, view.Format(f.Dispatch.Location))));
+        }
+
+        if (dispatchRows.Count == 0 && !MessageHandlerIndex.IsDynamic(message))
+        {
+            // Domain events: created in an entity, collected, then published through a base-typed argument.
+            var via = index.DynamicDispatchesOf(message)
+                .Select(d => d.Caller is null ? "?" : CallerName(d.Caller))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (via.Count > 0)
+            {
+                dispatchRows.AddRange(index.CreationsOf(message).Select(c => new MessageDispatchRow(
+                    DynamicVerb,
+                    $"created in {(c.Caller is null ? "?" : CallerName(c.Caller))}; dispatched via {string.Join(", ", via)}",
+                    view.Format(c.Location))));
+            }
+        }
+
         var kind = handlers.Count > 0 ? handlers[0].Kind : dispatches.Count > 0 ? dispatches[0].Kind : "message";
         var response = handlers.FirstOrDefault(h => h.Response is not null)?.Response;
         return new MessageRow(
@@ -168,12 +199,12 @@ public static class FrameworkRows
             kind,
             response is null ? null : SymbolText.TypeName(response),
             view.Format(message),
-            handlers.Select(h => new MessageHandlerRow(SymbolText.Id(h.Handler), SymbolText.MemberName(h.Handle), view.Format(h.Handle), IsTest(view, h.Handle))).ToList(),
-            dispatches.Select(d => new MessageDispatchRow(
-                d.Kind switch { "notification" => "published", "stream" => "streamed", _ => "sent" },
-                d.Caller is null ? "?" : CallerName(d.Caller),
-                view.Format(d.Location))).ToList());
+            handlers.Select(h => new MessageHandlerRow(SymbolText.Id(h.Handler), h.Display, view.Format(h.Handle), IsTest(view, h.Handle))).ToList(),
+            dispatchRows);
     }
+
+    /// <summary>Verb of a dispatch row for a message that is created, then published through a base-typed argument.</summary>
+    private const string DynamicVerb = "published dynamically";
 
     /// <summary>"Type.Member" for a dispatch site's enclosing member, as the callers tool names it.</summary>
     private static string CallerName(ISymbol caller)
@@ -209,7 +240,11 @@ public static class FrameworkRows
 
             if (m.Dispatches.Count == 0) o.Line("  never sent/published in the solution");
             foreach (var d in m.Dispatches)
-                o.Line($"  {d.Verb} from {d.Caller}  {d.Location}");
+            {
+                o.Line(d.Verb == DynamicVerb
+                    ? $"  {d.Verb} ({d.Caller})  {d.Location}"
+                    : $"  {d.Verb} from {d.Caller}  {d.Location}");
+            }
         }
 
         if (messages.Count > limit)

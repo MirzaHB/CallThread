@@ -1,4 +1,15 @@
-2 messages, 3 handlers
+7 messages, 9 handlers
+request  ApproveReturnCommand → bool  src/Shop.Application/Returns/ReturnCommands.cs:6
+  ⇒ ApproveReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:12
+  sent from ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:37
+request  CancelReturnCommand → bool  src/Shop.Application/Returns/ReturnCommands.cs:8
+  ⇒ CancelReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:24
+  sent from CancelReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<CancelReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:37
+request  IdentifiedCommand<T, R> → bool  src/Shop.Application/Common/IdentifiedCommand.cs:6
+  ⇒ ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
+  ⇒ CancelReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<CancelReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
+  sent from ReturnsController.Approve  src/Shop.Api/Controllers/ReturnsController.cs:15
+  sent from ReturnsController.Cancel  src/Shop.Api/Controllers/ReturnsController.cs:22
 notification  OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
   ⇒ OrderPlacedAuditHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:16
   ⇒ OrderPlacedEmailHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:10
@@ -6,3 +17,9 @@ notification  OrderPlaced  src/Shop.Application/Orders/OrderPlaced.cs:6
 request  PlaceOrderCommand → Guid  src/Shop.Application/Orders/PlaceOrderCommand.cs:7
   ⇒ PlaceOrderHandler.Handle  src/Shop.Application/Orders/PlaceOrderCommand.cs:11
   sent from RecurringOrderJob.ExecuteAsync  src/Shop.Api/RecurringOrderJob.cs:13
+notification  ReturnApprovedDomainEvent  src/Shop.Application/Returns/ReturnEvents.cs:5
+  ⇒ RefundOnReturnApprovedHandler.Handle  src/Shop.Application/Returns/ReturnEvents.cs:11
+  published dynamically (created in ReturnRequest.Approve; dispatched via MediatorExtensions.DispatchDomainEventsAsync)  src/Shop.Application/Returns/ReturnRequest.cs:18
+notification  ReturnCancelledDomainEvent  src/Shop.Application/Returns/ReturnEvents.cs:7
+  ⇒ ReturnCancelledHandler.Handle  src/Shop.Application/Returns/ReturnEvents.cs:16
+  published dynamically (created in ReturnRequest.Cancel; dispatched via MediatorExtensions.DispatchDomainEventsAsync)  src/Shop.Application/Returns/ReturnRequest.cs:24

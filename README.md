@@ -20,7 +20,61 @@ Shop.Api
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (also needed to load your solution: CallThread evaluates projects with MSBuild from the installed SDK)
 - A C# solution (`.sln` / `.slnx`) or project (`.csproj`) that restores (`dotnet restore`). If it isn't restored, answers start with a ⚠ line saying so; after you restore, the server reloads by itself
 
-## Install in Claude Code
+## Test it locally (before publishing)
+
+Everything below runs your local build; nothing is downloaded from NuGet. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`dotnet --list-sdks` should show `10.0.x`) and a C# solution that builds (`dotnet restore` it first).
+
+**1. Build and test**
+
+```bash
+cd ~/Desktop/CallThread
+dotnet build -c Release
+dotnet test --project tests/CallThread.Tests     # optional, about a minute
+```
+
+**2a. Quickest: add the server straight to Claude Code**
+
+```bash
+claude mcp add callthread --scope user -- dotnet ~/Desktop/CallThread/src/CallThread.Server/bin/Release/net10.0/callthread.dll
+```
+
+Then open Claude Code in any C# repo. With no `--solution`, the server finds the nearest `.sln`/`.slnx` from the folder Claude Code was started in. Run `/mcp` to check `callthread` is connected, then ask something like "use workspace_status" or "trace POST /api/orders". After changing CallThread's code, run `dotnet build -c Release` again and reconnect it in `/mcp`. Remove it with `claude mcp remove callthread --scope user`.
+
+**2b. Full experience: the plugin (server + skill) from this folder**
+
+The plugin starts the server with `dnx CallThread`, so first put your build in a local NuGet feed:
+
+```bash
+./scripts/pack-local.sh     # re-run after every change; it also clears dnx's cached copy
+```
+
+Then, in Claude Code:
+
+```
+/plugin marketplace add ~/Desktop/CallThread
+/plugin install callthread@callthread
+```
+
+Restart Claude Code after installing. If you also did 2a, remove that server first so there aren't two. To undo the local feed later: `dotnet nuget remove source callthread-local`.
+
+**3. The VS Code extension (`vscode/`)**
+
+With the local feed from 2b in place, the extension's default server command (`dnx CallThread`) already uses your build. To skip the feed instead, set in VS Code settings (full paths, not `~`):
+
+```json
+"callThread.server.command": "dotnet",
+"callThread.server.args": ["/Users/<you>/Desktop/CallThread/src/CallThread.Server/bin/Release/net10.0/callthread.dll", "--solution", "${workspaceFolder}"]
+```
+
+See [vscode/README.md](vscode/README.md) for building and running the extension itself.
+
+**Tips**
+
+- The first question in a big solution can take 10 to 60 s while MSBuild loads it. Later questions take milliseconds, and the `.callthread/` index makes the next startup instant for symbol, endpoint and DI lookups.
+- If answers start with `⚠ … unresolved references`, run `dotnet restore` in your solution; the server reloads by itself.
+- Logs go to stderr. For more detail add `--log-level Debug` to the server command.
+
+## Install in Claude Code (once published)
 
 ### As a plugin (recommended)
 
@@ -42,14 +96,6 @@ claude mcp add callthread -- dnx CallThread --yes -- --solution /path/to/YourApp
 # Or as an installed global tool
 dotnet tool install -g CallThread
 claude mcp add callthread -- callthread --solution /path/to/YourApp.sln
-```
-
-### From source (local development)
-
-```bash
-git clone https://github.com/MirzaHB/CallThread && cd CallThread
-dotnet build
-claude mcp add callthread -- dotnet run --project /abs/path/to/CallThread/src/CallThread.Server --no-build -- --solution /path/to/YourApp.sln
 ```
 
 ### Choosing the solution

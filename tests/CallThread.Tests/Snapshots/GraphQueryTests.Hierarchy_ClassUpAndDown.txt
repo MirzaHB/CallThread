@@ -1,5 +1,4 @@
 class T:Shop.Domain.Pricing.PercentageDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:11
-base types (nearest first):
-  DiscountPolicy  src/Shop.Domain/Pricing/DiscountPolicy.cs:4 [abstract]
+bases: DiscountPolicy [abstract] (src/Shop.Domain/Pricing/DiscountPolicy.cs:4)
 derived (1):
   └─ class LoyaltyDiscount  src/Shop.Domain/Pricing/DiscountPolicy.cs:20

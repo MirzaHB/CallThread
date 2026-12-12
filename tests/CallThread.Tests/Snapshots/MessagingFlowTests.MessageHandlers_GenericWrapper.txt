@@ -1,0 +1,5 @@
+request  IdentifiedCommand<T, R> → bool  src/Shop.Application/Common/IdentifiedCommand.cs:6
+  ⇒ ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
+  ⇒ CancelReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<CancelReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
+  sent from ReturnsController.Approve  src/Shop.Api/Controllers/ReturnsController.cs:15
+  sent from ReturnsController.Cancel  src/Shop.Api/Controllers/ReturnsController.cs:22

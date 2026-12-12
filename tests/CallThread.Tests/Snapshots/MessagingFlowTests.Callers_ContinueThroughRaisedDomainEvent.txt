@@ -1,0 +1,6 @@
+callers of M:Shop.Application.Returns.RefundOnReturnApprovedHandler.Handle(Shop.Application.Returns.ReturnApprovedDomainEvent,System.Threading.CancellationToken)  (depth 5)
+RefundOnReturnApprovedHandler.Handle  src/Shop.Application/Returns/ReturnEvents.cs:11
+└─ ReturnRequest.Approve  src/Shop.Application/Returns/ReturnRequest.cs:18  via new ReturnApprovedDomainEvent (published dynamically by MediatorExtensions.DispatchDomainEventsAsync)
+   └─ ApproveReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:16
+      └─ ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:37  via Send(ApproveReturnCommand)
+         └─ ReturnsController.Approve  src/Shop.Api/Controllers/ReturnsController.cs:15  via Send(IdentifiedCommand<ApproveReturnCommand, bool>)

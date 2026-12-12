@@ -1,0 +1,3 @@
+notification  ReturnApprovedDomainEvent  src/Shop.Application/Returns/ReturnEvents.cs:5
+  ⇒ RefundOnReturnApprovedHandler.Handle  src/Shop.Application/Returns/ReturnEvents.cs:11
+  published dynamically (created in ReturnRequest.Approve; dispatched via MediatorExtensions.DispatchDomainEventsAsync)  src/Shop.Application/Returns/ReturnRequest.cs:18

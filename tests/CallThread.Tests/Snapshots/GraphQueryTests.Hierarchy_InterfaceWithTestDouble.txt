@@ -1,5 +1,5 @@
 interface T:Shop.Application.IInventoryClient  src/Shop.Application/IInventoryClient.cs:3
-base types: none
+bases: none
 implemented/extended by (2):
   ├─ class HttpInventoryClient  src/Shop.Infrastructure/HttpInventoryClient.cs:5
   └─ class OrderServiceTests.AlwaysInStock  tests/Shop.Tests/OrderServiceTests.cs:10 [test]

@@ -28,14 +28,16 @@ public sealed partial class CodeQueries
         var tree = new TreeNode("");
         if (rootMember is not null)
         {
-            context.Expanded.Add(SymbolText.Id(rootMember));
-            await AddFlowAsync(context, tree, rootMember, depth, [SymbolText.Id(rootMember)], ct).ConfigureAwait(false);
+            var (member, bindings) = rootMember.Value;
+            var key = FlowKey(member, bindings);
+            context.Expanded.Add(key);
+            await AddFlowAsync(context, tree, member, depth, [key], ct, bindings).ConfigureAwait(false);
         }
 
-        foreach (var branch in branches ?? [])
+        foreach (var (branch, text, bindings) in branches ?? [])
         {
             context.Nodes++;
-            await AddFollowAsync(context, tree, $"{SymbolText.MemberName(branch)}  {view.Format(branch)}", branch, depth + 1, [], ct).ConfigureAwait(false);
+            await AddFollowAsync(context, tree, $"{text}  {view.Format(branch)}", branch, depth + 1, [], ct, bindings).ConfigureAwait(false);
         }
 
         if (tree.Children.Count == 0 && rootMember is not null)
@@ -78,6 +80,17 @@ public sealed partial class CodeQueries
         public HashSet<string> Expanded { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExternalSeen { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Notification objects created (<c>new SomeEvent(...)</c>) in the members walked so far, in walk order.</summary>
+        public List<MessageCreation> CreatedNotifications { get; } = [];
+
+        private HashSet<string> CreatedKeys { get; } = new(StringComparer.Ordinal);
+
+        public void RecordCreation(INamedTypeSymbol notification, Location location, ISymbol member)
+        {
+            if (CreatedKeys.Add(SymbolText.Id(notification)))
+                CreatedNotifications.Add(new MessageCreation(notification, location, member));
+        }
+
         public static async Task<FlowContext> CreateAsync(SolutionView view, bool includeExternal, int limit, CancellationToken ct)
         {
             var di = DiIndex.GetAsync(view, ct);
@@ -100,9 +113,17 @@ public sealed partial class CodeQueries
     }
 
     /// <summary>One thing a member does that the flow shows: a call, a message dispatch, an EF or HTTP access.</summary>
-    private sealed record FlowStep(FlowStepKind Kind, ISymbol Symbol, ITypeSymbol? Type = null, string? Detail = null);
+    private sealed record FlowStep(FlowStepKind Kind, ISymbol Symbol, ITypeSymbol? Type = null, string? Detail = null)
+    {
+        /// <summary>The callee as written at the call (constructed with its type arguments), for <see cref="TypeBindings.ForCallee"/>.</summary>
+        public ISymbol? Constructed { get; init; }
+    }
 
-    private static async Task<(string? Root, ISymbol? Member, string? Problem, List<ISymbol>? Branches)> ResolveFlowStartAsync(FlowContext context, string start, CancellationToken ct)
+    /// <summary>A member's identity in one flow walk: its id plus the type arguments it was reached with.</summary>
+    private static string FlowKey(ISymbol member, TypeBindings bindings) => SymbolText.Id(member) + bindings.Signature;
+
+    private static async Task<(string? Root, (ISymbol Member, TypeBindings Bindings)? Member, string? Problem, List<(ISymbol Member, string Text, TypeBindings Bindings)>? Branches)> ResolveFlowStartAsync(
+        FlowContext context, string start, CancellationToken ct)
     {
         var view = context.View;
         start = start.Trim();
@@ -118,7 +139,7 @@ public sealed partial class CodeQueries
                 var root = $"{e.Verb} {e.Route} → {e.HandlerDisplay}  {view.Format(e.Location)}{Tags(e.Tags)}";
                 if (e.Handler is null)
                     return (root + "\n(handler is an inline lambda; read it with get_source on the enclosing method)", null, null, null);
-                return (root, e.Handler.OriginalDefinition, null, null);
+                return (root, (e.Handler.OriginalDefinition, TypeBindings.Empty), null, null);
             }
 
             if (endpoints.Count > 1)
@@ -140,19 +161,18 @@ public sealed partial class CodeQueries
 
         if (symbol is INamedTypeSymbol type)
         {
-            var handlers = context.Messages.ForMessage(type);
+            var handlers = MatchHandlers(context, type, includeTests: true);
             if (handlers.Count == 1)
             {
-                var h = handlers[0];
-                return ($"{type.Name} ({h.Kind}) ⇒ {SymbolText.MemberName(h.Handle)}  {view.Format(h.Handle)}", h.Handle.OriginalDefinition, null, null);
+                var (h, bindings) = handlers[0];
+                return ($"{type.Name} ({h.Kind}) ⇒ {h.Display}  {view.Format(h.Handle)}", (h.Handle.OriginalDefinition, bindings), null, null);
             }
 
             if (handlers.Count > 1)
             {
-                // Several notification handlers: each is traced as its own branch.
-                var ordered = handlers.OrderBy(h => h.Handler.Name, StringComparer.Ordinal).ToList();
-                return ($"{type.Name} ({handlers[0].Kind}) ⇒ {string.Join(", ", ordered.Select(h => h.Handler.Name))}",
-                    null, null, ordered.Select(h => (ISymbol)h.Handle.OriginalDefinition).ToList());
+                // Several handlers (notification handlers, or closed handlers of a generic wrapper): each is its own branch.
+                return ($"{type.Name} ({handlers[0].Handler.Kind}) ⇒ {string.Join(", ", handlers.Select(h => h.Handler.Handler.Name))}",
+                    null, null, handlers.Select(h => ((ISymbol)h.Handler.Handle.OriginalDefinition, h.Handler.Display, h.Bindings)).ToList());
             }
 
             return (null, null, $"{SymbolText.Kind(type)} {type.Name} is a type. Pass a method (e.g. {type.Name}.SomeMethod), an endpoint (\"POST /api/x\") or a message type with handlers.", null);
@@ -170,10 +190,10 @@ public sealed partial class CodeQueries
             var (chosen, note) = await ResolveDispatchAsync(context, member, ct).ConfigureAwait(false);
             if (chosen is null)
                 return (null, null, $"{SymbolText.MemberName(member)} has no body; {note}. Pass an implementation.", null);
-            return ($"{SymbolText.MemberName(member)} ⇒ {chosen.ContainingType.Name} {note}  {view.Format(chosen)}{routeText}", chosen, null, null);
+            return ($"{SymbolText.MemberName(member)} ⇒ {chosen.ContainingType.Name} {note}  {view.Format(chosen)}{routeText}", (chosen, TypeBindings.Empty), null, null);
         }
 
-        return ($"{SymbolText.MemberName(member)}  {view.Format(member)}{routeText}", member, null, null);
+        return ($"{SymbolText.MemberName(member)}  {view.Format(member)}{routeText}", (member, TypeBindings.Empty), null, null);
     }
 
     private static bool LooksLikeRoute(string s)
@@ -185,8 +205,10 @@ public sealed partial class CodeQueries
 
     private static string Tags(IReadOnlyList<string> tags) => tags.Count == 0 ? "" : " [" + string.Join(", ", tags) + "]";
 
-    private static async Task AddFlowAsync(FlowContext context, TreeNode parent, ISymbol member, int remaining, List<string> path, CancellationToken ct)
+    private static async Task AddFlowAsync(
+        FlowContext context, TreeNode parent, ISymbol member, int remaining, List<string> path, CancellationToken ct, TypeBindings? bindings = null)
     {
+        bindings ??= TypeBindings.Empty;
         foreach (var step in await CollectFlowStepsAsync(context, member, ct).ConfigureAwait(false))
         {
             if (context.Nodes >= context.Limit)
@@ -210,7 +232,7 @@ public sealed partial class CodeQueries
                     parent.Add($"[HTTP out] {SymbolText.MemberName(step.Symbol)}{(step.Detail is null ? "" : $" \"{step.Detail}\"")}");
                     continue;
                 case FlowStepKind.Dispatch:
-                    await AddDispatchAsync(context, parent, step, remaining, path, ct).ConfigureAwait(false);
+                    await AddDispatchAsync(context, parent, step, remaining, path, bindings, ct).ConfigureAwait(false);
                     continue;
             }
 
@@ -242,14 +264,17 @@ public sealed partial class CodeQueries
 
             var shownAt = follow ?? callee;
             var text = $"{name}{dispatch}  {context.View.Format(shownAt)}";
-            await AddFollowAsync(context, parent, text, follow, remaining, path, ct).ConfigureAwait(false);
+            var calleeBindings = ReferenceEquals(follow, callee) ? bindings.ForCallee(step.Constructed ?? callee) : TypeBindings.Empty;
+            await AddFollowAsync(context, parent, text, follow, remaining, path, ct, calleeBindings).ConfigureAwait(false);
         }
     }
 
     /// <summary>Adds a node and, when there is code to follow and depth left, its own flow.</summary>
-    private static async Task AddFollowAsync(FlowContext context, TreeNode parent, string text, ISymbol? follow, int remaining, List<string> path, CancellationToken ct)
+    private static async Task AddFollowAsync(
+        FlowContext context, TreeNode parent, string text, ISymbol? follow, int remaining, List<string> path, CancellationToken ct, TypeBindings? bindings = null)
     {
-        var followId = follow is null ? null : SymbolText.Id(follow);
+        bindings ??= TypeBindings.Empty;
+        var followId = follow is null ? null : FlowKey(follow, bindings);
         if (followId is not null && path.Contains(followId))
         {
             parent.Add(text + "  ↻ recursive");
@@ -264,34 +289,45 @@ public sealed partial class CodeQueries
             return;
         }
 
-        await AddFlowAsync(context, node, follow, remaining - 1, [.. path, followId!], ct).ConfigureAwait(false);
+        await AddFlowAsync(context, node, follow, remaining - 1, [.. path, followId!], ct, bindings).ConfigureAwait(false);
     }
 
-    private static async Task AddDispatchAsync(FlowContext context, TreeNode parent, FlowStep step, int remaining, List<string> path, CancellationToken ct)
+    private static async Task AddDispatchAsync(
+        FlowContext context, TreeNode parent, FlowStep step, int remaining, List<string> path, TypeBindings bindings, CancellationToken ct)
     {
         context.Nodes++;
-        var message = step.Type!;
-        var call = $"{step.Symbol.ContainingType.Name}.{step.Symbol.Name}({message.Name})";
-        var handlers = context.Messages.ForMessage(message)
-            .Where(h => !IsInTestProject(context.View, h.Handle))
-            .OrderBy(h => h.Handler.Name, StringComparer.Ordinal)
-            .ToList();
-        if (handlers.Count == 0)
+        var message = bindings.Substitute(step.Type!);
+        var call = $"{step.Symbol.ContainingType.Name}.{step.Symbol.Name}({TypeBindings.Display(message)})";
+        var handlers = MatchHandlers(context, message, includeTests: false);
+        if (handlers.Count > 0)
+        {
+            await AddHandlersAsync(context, parent, $"{call} ⇒ ", "", handlers, remaining, path, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (!MessageHandlerIndex.IsDynamic(message))
         {
             parent.Add($"{call} ⇒ (no handler found in the solution)");
             return;
         }
 
-        if (handlers.Count == 1)
+        if (message is ITypeParameterSymbol)
         {
-            var h = handlers[0];
-            await AddFollowAsync(context, parent, $"{call} ⇒ {SymbolText.MemberName(h.Handle)}  {context.View.Format(h.Handle)}",
-                h.Handle.OriginalDefinition, remaining, path, ct).ConfigureAwait(false);
+            parent.Add($"{call} ⇒ (argument typed {message.Name}: the message type is chosen by the caller; trace from a concrete Send/Publish)");
             return;
         }
 
-        var node = parent.Add($"{call} ⇒ {string.Join(", ", handlers.Select(h => h.Handler.Name))}");
-        foreach (var h in handlers)
+        // Typed as a base type/interface (domain events: Publish(INotification)): show the concrete
+        // notifications created along this path, which is what the dispatcher will publish.
+        var created = context.CreatedNotifications.Where(c => MessageHandlerIndex.IsAssignable(c.Message, message)).ToList();
+        if (created.Count == 0)
+        {
+            parent.Add($"{call} ⇒ (argument typed {message.Name}: no {message.Name} created along this path; see message_handlers for where they are raised)");
+            return;
+        }
+
+        var node = parent.Add($"{call} ⇒ {string.Join(", ", created.Select(c => c.Message.Name))} (created along this path; medium confidence)");
+        foreach (var c in created)
         {
             if (context.Nodes >= context.Limit)
             {
@@ -300,8 +336,63 @@ public sealed partial class CodeQueries
             }
 
             context.Nodes++;
-            await AddFollowAsync(context, node, $"{SymbolText.MemberName(h.Handle)}  {context.View.Format(h.Handle)}",
-                h.Handle.OriginalDefinition, remaining, path, ct).ConfigureAwait(false);
+            var eventHandlers = MatchHandlers(context, c.Message, includeTests: false);
+            var origin = c.Caller is null ? "" : $", raised in {SymbolText.MemberName(c.Caller)}";
+            var suffix = $" (published dynamically via {call}{origin})";
+            if (eventHandlers.Count == 0)
+            {
+                node.Add($"{c.Message.Name} ⇒ (no handler found in the solution){suffix}");
+                continue;
+            }
+
+            await AddHandlersAsync(context, node, $"{c.Message.Name} ⇒ ", suffix, eventHandlers, remaining, path, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Handlers of a dispatched message type. For a constructed generic message (<c>IdentifiedCommand&lt;X, bool&gt;</c>)
+    /// only handlers whose message type matches the type arguments are kept, each with the type-parameter
+    /// bindings to read its Handle body with.
+    /// </summary>
+    private static List<(MessageHandler Handler, TypeBindings Bindings)> MatchHandlers(FlowContext context, ITypeSymbol message, bool includeTests)
+    {
+        var result = new List<(MessageHandler, TypeBindings)>();
+        foreach (var h in context.Messages.ForMessage(message).OrderBy(h => h.Handler.Name, StringComparer.Ordinal))
+        {
+            if (!includeTests && IsInTestProject(context.View, h.Handle)) continue;
+            var bound = new Dictionary<string, ITypeSymbol>(StringComparer.Ordinal);
+            if (!TypeBindings.Unify(h.Message, message, bound)) continue;
+            result.Add((h, TypeBindings.ForHandler(h, bound)));
+        }
+
+        return result;
+    }
+
+    /// <summary>One handler: a followed node. Several: a node listing them with one followed child each.</summary>
+    private static async Task AddHandlersAsync(
+        FlowContext context, TreeNode parent, string prefix, string suffix, List<(MessageHandler Handler, TypeBindings Bindings)> handlers,
+        int remaining, List<string> path, CancellationToken ct)
+    {
+        if (handlers.Count == 1)
+        {
+            var (h, bindings) = handlers[0];
+            await AddFollowAsync(context, parent, $"{prefix}{h.Display}{suffix}  {context.View.Format(h.Handle)}",
+                h.Handle.OriginalDefinition, remaining, path, ct, bindings).ConfigureAwait(false);
+            return;
+        }
+
+        var node = parent.Add($"{prefix}{string.Join(", ", handlers.Select(h => h.Handler.Handler.Name))}{suffix}");
+        foreach (var (h, bindings) in handlers)
+        {
+            if (context.Nodes >= context.Limit)
+            {
+                context.Truncated = true;
+                return;
+            }
+
+            context.Nodes++;
+            await AddFollowAsync(context, node, $"{h.Display}  {context.View.Format(h.Handle)}",
+                h.Handle.OriginalDefinition, remaining, path, ct, bindings).ConfigureAwait(false);
         }
     }
 
@@ -397,6 +488,7 @@ public sealed partial class CodeQueries
                         return new FlowStep(FlowStepKind.Dispatch, model.GetSymbolInfo(invocation, ct).Symbol!, message);
                     var symbol = ResolveSymbol(model.GetSymbolInfo(invocation, ct));
                     if (symbol is null) return null;
+                    var constructed = symbol;
                     symbol = NormalizeCallee(symbol);
                     if (symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction or MethodKind.AnonymousFunction or MethodKind.DelegateInvoke })
                         return null;
@@ -417,11 +509,16 @@ public sealed partial class CodeQueries
 
                     if (IsHttpClientCall(symbol))
                         return new FlowStep(FlowStepKind.Http, symbol, Detail: UrlArgument(invocation, model));
-                    return new FlowStep(FlowStepKind.Call, symbol);
+                    return new FlowStep(FlowStepKind.Call, symbol) { Constructed = constructed };
                 }
 
                 case BaseObjectCreationExpressionSyntax creation:
                 {
+                    // Domain events and other notifications created here may be published later through a
+                    // base-typed argument (Publish(INotification)); remember them for that dispatch.
+                    if (model.GetTypeInfo(creation, ct).Type is INamedTypeSymbol created && MessageHandlerIndex.IsNotification(created))
+                        context.RecordCreation(created, creation.GetLocation(), member);
+
                     // Only constructors with real code; `new Order { ... }` is data, not flow.
                     if (ResolveSymbol(model.GetSymbolInfo(creation, ct)) is IMethodSymbol ctor && HasExplicitBody(ctor))
                         return new FlowStep(FlowStepKind.Call, ctor.OriginalDefinition);

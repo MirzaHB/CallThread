@@ -6,4 +6,5 @@ OrderValidator.Validate  src/Shop.Domain/Orders/IOrderValidator.cs:12
    ├─ QuickBuyEndpoint.Handle  src/Shop.Api/QuickBuyEndpoint.cs:10  via IOrderService.PlaceAsync
    │  └─ (top-level statements)  src/Shop.Api/Program.cs:25
    ├─ PlaceOrderHandler.Handle  src/Shop.Application/Orders/PlaceOrderCommand.cs:13  via IOrderService.PlaceAsync
+   │  └─ RecurringOrderJob.ExecuteAsync  src/Shop.Api/RecurringOrderJob.cs:13  via Send(PlaceOrderCommand)
    └─ OrderServiceTests.PlaceAsync_StoresOrder  tests/Shop.Tests/OrderServiceTests.cs:24 [test]

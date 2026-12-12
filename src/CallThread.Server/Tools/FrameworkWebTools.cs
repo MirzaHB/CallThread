@@ -8,21 +8,19 @@ namespace CallThread.Server.Tools;
 public sealed class FrameworkWebTools(CodeQueries queries)
 {
     [McpServerTool(Name = "endpoints", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists ASP.NET Core HTTP endpoints: attribute-routed controller actions and minimal APIs (MapGet/MapPost/..., including MapGroup prefixes), " +
-        "as 'VERB /route  Handler  path:line [auth]'. Use to find which code handles a URL, or to see a service's API surface without reading controllers.")]
+    [Description("ASP.NET Core endpoints (controllers and minimal APIs) as 'VERB /route  Handler  path:line'.")]
     public Task<string> Endpoints(
-        [Description("Optional filter: 'POST /api/orders', a concrete URL like '/api/orders/42' (matches route templates), a verb, or a route fragment like 'catalog'.")] string? filter = null,
-        [Description("Only endpoints declared in this project (name as shown by project_graph).")] string? project = null,
-        [Description("Maximum endpoints to list (default 100).")] int limit = 100,
+        [Description("'POST /api/orders', a URL, verb or route fragment.")] string? filter = null,
+        [Description("Only this project.")] string? project = null,
+        int limit = 100,
         CancellationToken cancellationToken = default)
         => queries.EndpointsAsync(filter, project, limit, cancellationToken);
 
     [McpServerTool(Name = "ef_model", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Shows the EF Core model from source: each DbContext, its entities with DbSet names, keys, table names and column counts, and navigations " +
-        "('Customer → Customer', 'Lines →* OrderLine'). Reads OnModelCreating/IEntityTypeConfiguration for ToTable, HasKey, Ignore and owned types. No database needed.")]
+    [Description("EF Core model from source: DbContexts, entities, DbSets, keys, tables and navigations.")]
     public Task<string> EfModel(
-        [Description("Only this DbContext (type name).")] string? context = null,
-        [Description("Only this entity (type name).")] string? entity = null,
+        string? context = null,
+        string? entity = null,
         CancellationToken cancellationToken = default)
         => queries.EfModelAsync(context, entity, cancellationToken);
 }

@@ -45,7 +45,7 @@ public sealed partial class CodeQueries
     });
 
     /// <summary>Above this many descendants, trees become folder-grouped lists.</summary>
-    private const int WideListing = 12;
+    private const int WideListing = 6;
 
     private static void TypeAncestors(SolutionView view, Output o, INamedTypeSymbol type)
     {
@@ -57,12 +57,9 @@ public sealed partial class CodeQueries
             chain.Add(bt);
         }
 
+        // One line each: ancestors are few and only need naming; derived types are the wide part.
         if (chain.Count > 0)
-        {
-            o.Line("base types (nearest first):");
-            foreach (var bt in chain)
-                o.Line($"  {HierarchyLabel(view, bt)}");
-        }
+            o.Line("bases: " + string.Join(" → ", chain.Select(bt => InlineLabel(view, bt))));
 
         var interfaces = type.AllInterfaces
             .Where(i => !SymbolText.IsRecordEquatable(type, i))
@@ -71,16 +68,13 @@ public sealed partial class CodeQueries
             .ToList();
         if (interfaces.Count > 0)
         {
-            o.Line("interfaces:");
-            foreach (var iface in interfaces)
-            {
-                var direct = type.Interfaces.Contains(iface, SymbolEqualityComparer.Default);
-                o.Line($"  {HierarchyLabel(view, iface)}{(direct ? "" : $"  (via {InterfaceSource(type, iface)})")}");
-            }
+            o.Line("interfaces: " + string.Join(", ", interfaces.Select(iface =>
+                InlineLabel(view, iface)
+                + (type.Interfaces.Contains(iface, SymbolEqualityComparer.Default) ? "" : $" via {InterfaceSource(type, iface)}"))));
         }
 
         if (chain.Count == 0 && interfaces.Count == 0)
-            o.Line("base types: none");
+            o.Line("bases: none");
     }
 
     /// <summary>Names the base class or interface that brings an inherited interface into a type.</summary>
@@ -288,6 +282,15 @@ public sealed partial class CodeQueries
     }
 
     /// <summary>"Name  path:line" with [test]/[abstract] tags; ids only on the root line keep trees short.</summary>
+    /// <summary>"Name (path:line) [abstract]" for inline lists; library types are just named.</summary>
+    private static string InlineLabel(SolutionView view, ISymbol symbol)
+    {
+        var name = symbol is ITypeSymbol t ? SymbolText.TypeName(t) : SymbolText.MemberName(symbol);
+        if (symbol.IsAbstract && symbol is INamedTypeSymbol { TypeKind: not TypeKind.Interface })
+            name += " [abstract]";
+        return symbol.Locations.Any(l => l.IsInSource) ? $"{name} ({view.Format(symbol)})" : name;
+    }
+
     private static string HierarchyLabel(SolutionView view, ISymbol symbol)
     {
         var name = symbol is ITypeSymbol t ? SymbolText.TypeName(t) : SymbolText.MemberName(symbol);

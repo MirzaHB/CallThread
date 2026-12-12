@@ -68,7 +68,8 @@ public sealed class FrameworkDiTests(SampleShopFixture fixture)
     {
         var view = await fixture.ViewAsync();
         var index = await MessageHandlerIndex.GetAsync(view, _ct);
-        Assert.Equal(["notification OrderPlaced", "request PlaceOrderCommand"],
+        Assert.Equal(
+            ["notification INotification", "notification OrderPlaced", "request IdentifiedCommand", "request IdentifiedCommand", "request PlaceOrderCommand", "request T"],
             index.Dispatches.Select(d => $"{d.Kind} {d.Message.Name}").Order(StringComparer.Ordinal));
     }
 }

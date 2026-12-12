@@ -1,5 +1,6 @@
 IPublisher resolves to:
   Singleton IMediator  src/Shop.Messaging/MediatR.cs:56
     registered src/Shop.Api/Program.cs:15 [factory]
-injected into (1 constructor):
+injected into (2 constructors):
   OrderService  src/Shop.Application/OrderService.cs:20
+  InMemoryReturnRepository  src/Shop.Application/Returns/ReturnCommands.cs:40

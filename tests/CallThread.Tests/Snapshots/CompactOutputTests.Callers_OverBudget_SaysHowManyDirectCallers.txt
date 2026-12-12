@@ -5,4 +5,4 @@ OrderService.PlaceAsync  src/Shop.Application/OrderService.cs:22
 ├─ OrdersController.Reorder  src/Shop.Api/Controllers/OrdersController.cs:32  via IOrderService.PlaceAsync
 ├─ QuickBuyEndpoint.Handle  src/Shop.Api/QuickBuyEndpoint.cs:10  via IOrderService.PlaceAsync
 │  └─ (top-level statements)  src/Shop.Api/Program.cs:25
-… 2 more lines omitted (output budget). Lower depth or start from a deeper member.
+… 3 more lines omitted (output budget). Lower depth or start from a deeper member.

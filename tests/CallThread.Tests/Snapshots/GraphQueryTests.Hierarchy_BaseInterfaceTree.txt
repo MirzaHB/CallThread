@@ -1,5 +1,5 @@
 interface T:Shop.Domain.Catalog.IEntity  src/Shop.Domain/Catalog/CatalogNode.cs:3
-base types: none
+bases: none
 implemented/extended by (4):
   └─ interface ICatalogNode  src/Shop.Domain/Catalog/CatalogNode.cs:9
      └─ class CatalogNode  src/Shop.Domain/Catalog/CatalogNode.cs:16 [abstract]

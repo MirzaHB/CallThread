@@ -1,8 +1,10 @@
-7 endpoints (3 controller, 4 minimal API)
-GET    /api/catalog                   CatalogEndpoints.ListCategories         src/Shop.Api/Endpoints/CatalogEndpoints.cs:20
-DELETE /api/catalog/admin/{name}      lambda in CatalogEndpoints.MapCatalog   src/Shop.Api/Endpoints/CatalogEndpoints.cs:15 [auth]
-GET    /api/catalog/{name}            lambda → CatalogEndpoints.FindCategory  src/Shop.Api/Endpoints/CatalogEndpoints.cs:12
-POST   /api/orders                    OrdersController.Create                 src/Shop.Api/Controllers/OrdersController.cs:13
-GET    /api/orders/{id:guid}          OrdersController.Get                    src/Shop.Api/Controllers/OrdersController.cs:20
-POST   /api/orders/{id:guid}/reorder  OrdersController.Reorder                src/Shop.Api/Controllers/OrdersController.cs:28 [auth]
-POST   /api/quick-buy                 QuickBuyEndpoint.Handle                 src/Shop.Api/QuickBuyEndpoint.cs:8
+9 endpoints (5 controller, 4 minimal API)
+GET    /api/catalog                    CatalogEndpoints.ListCategories         src/Shop.Api/Endpoints/CatalogEndpoints.cs:20
+DELETE /api/catalog/admin/{name}       lambda in CatalogEndpoints.MapCatalog   src/Shop.Api/Endpoints/CatalogEndpoints.cs:15 [auth]
+GET    /api/catalog/{name}             lambda → CatalogEndpoints.FindCategory  src/Shop.Api/Endpoints/CatalogEndpoints.cs:12
+POST   /api/orders                     OrdersController.Create                 src/Shop.Api/Controllers/OrdersController.cs:13
+GET    /api/orders/{id:guid}           OrdersController.Get                    src/Shop.Api/Controllers/OrdersController.cs:20
+POST   /api/orders/{id:guid}/reorder   OrdersController.Reorder                src/Shop.Api/Controllers/OrdersController.cs:28 [auth]
+POST   /api/quick-buy                  QuickBuyEndpoint.Handle                 src/Shop.Api/QuickBuyEndpoint.cs:8
+PUT    /api/returns/{id:guid}/approve  ReturnsController.Approve               src/Shop.Api/Controllers/ReturnsController.cs:13
+PUT    /api/returns/{id:guid}/cancel   ReturnsController.Cancel                src/Shop.Api/Controllers/ReturnsController.cs:20

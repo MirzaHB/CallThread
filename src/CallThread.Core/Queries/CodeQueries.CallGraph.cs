@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using CallThread.Core.Formatting;
+using CallThread.Core.Frameworks;
 using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Queries;
@@ -11,7 +12,8 @@ public sealed partial class CodeQueries
 {
     /// <summary>
     /// Who calls a method/property/constructor, as a tree up to <paramref name="depth"/> levels.
-    /// Calls made through an interface or base member the target implements/overrides are included.
+    /// Calls made through an interface or base member the target implements/overrides are included, and
+    /// a MediatR handler's Handle continues up to where its message is sent, published or raised.
     /// </summary>
     public Task<string> CallersAsync(
         string symbol, int depth = 2, bool includeTests = false, int limit = 60, CancellationToken ct = default) => Guard(async () =>
@@ -23,7 +25,8 @@ public sealed partial class CodeQueries
             return $"{SymbolText.MemberName(target)} is a {SymbolText.Kind(target)}. callers works on methods, constructors, properties and events; use find_references for types and fields.";
 
         depth = Math.Clamp(depth, 1, 6);
-        var state = new CallerWalk(view, includeTests, Math.Max(1, limit));
+        var messages = await MessageHandlerIndex.GetAsync(view, ct).ConfigureAwait(false);
+        var state = new CallerWalk(view, messages, includeTests, Math.Max(1, limit));
         var root = new TreeNode("");
         await AddCallersAsync(state, root, NormalizeCallable(target), depth, [SymbolText.Id(target)], ct).ConfigureAwait(false);
 
@@ -51,9 +54,10 @@ public sealed partial class CodeQueries
         return o.Render("Lower depth or start from a deeper member.");
     });
 
-    private sealed class CallerWalk(SolutionView view, bool includeTests, int limit)
+    private sealed class CallerWalk(SolutionView view, MessageHandlerIndex messages, bool includeTests, int limit)
     {
         public SolutionView View { get; } = view;
+        public MessageHandlerIndex Messages { get; } = messages;
         public bool IncludeTests { get; } = includeTests;
         public int Limit { get; } = limit;
         public int Nodes { get; set; }
@@ -63,11 +67,14 @@ public sealed partial class CodeQueries
         public Dictionary<string, int> DirectByProject { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    private sealed record CallSite(ISymbol Caller, string? Via, List<Location> Locations);
+    /// <summary>A calling member and where it calls. <paramref name="AsHandler"/>: the caller is this (closed) handler's Handle.</summary>
+    private sealed record CallSite(ISymbol Caller, string? Via, List<Location> Locations, MessageHandler? AsHandler = null);
 
-    private static async Task AddCallersAsync(CallerWalk state, TreeNode parent, ISymbol target, int remaining, List<string> path, CancellationToken ct)
+    private static async Task AddCallersAsync(
+        CallerWalk state, TreeNode parent, ISymbol target, int remaining, List<string> path, CancellationToken ct, MessageHandler? asHandler = null)
     {
         var sites = await FindCallSitesAsync(state.View, target, ct).ConfigureAwait(false);
+        sites.AddRange(MessageCallSites(state.Messages, target, asHandler));
         foreach (var site in sites)
         {
             var location = site.Locations[0];
@@ -91,8 +98,8 @@ public sealed partial class CodeQueries
                 state.DirectByProject[projectName] = state.DirectByProject.GetValueOrDefault(projectName) + 1;
             }
 
-            var id = SymbolText.Id(site.Caller);
-            var text = $"{CallerName(site.Caller)}  {state.View.Format(location)}";
+            var id = SymbolText.Id(site.Caller) + (site.AsHandler is null ? "" : "|" + SymbolText.Id(site.AsHandler.Handler));
+            var text = $"{(site.AsHandler is null ? CallerName(site.Caller) : site.AsHandler.Display)}  {state.View.Format(location)}";
             if (site.Locations.Count > 1)
                 text += string.Concat(site.Locations.Skip(1).Select(l => "," + (l.GetLineSpan().StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture)));
             if (site.Via is not null) text += $"  via {site.Via}";
@@ -112,8 +119,63 @@ public sealed partial class CodeQueries
                 continue;
             }
 
-            await AddCallersAsync(state, node, site.Caller, remaining - 1, [.. path, id], ct).ConfigureAwait(false);
+            await AddCallersAsync(state, node, site.Caller, remaining - 1, [.. path, id], ct, site.AsHandler).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// When <paramref name="target"/> is a MediatR handler's Handle, the members that send/publish its message
+    /// ("via Send(X)"), including through a generic wrapper handler that re-sends its inner command
+    /// (<c>IdentifiedCommandHandler&lt;T, R&gt;</c>: <c>Send(message.Command)</c>), and, for a notification only
+    /// published through a base-typed argument, the members that create it ("raises X").
+    /// </summary>
+    private static List<CallSite> MessageCallSites(MessageHandlerIndex index, ISymbol target, MessageHandler? asHandler)
+    {
+        var targetId = SymbolText.Id(target);
+        var handlers = asHandler is not null
+            ? [asHandler]
+            : index.Handlers.Where(h => SymbolText.Id(h.Handle) == targetId).ToList();
+        if (handlers.Count == 0) return [];
+
+        var sites = new List<CallSite>();
+        var seen = new HashSet<(string?, int)>();
+        foreach (var h in handlers)
+        {
+            var verb = h.Kind switch { "notification" => "Publish", "stream" => "CreateStream", _ => "Send" };
+            var direct = index.DispatchesOf(h.Message)
+                .Where(d => TypeBindings.Unify(h.Message, d.Message, new Dictionary<string, ITypeSymbol>(StringComparer.Ordinal)))
+                .ToList();
+            foreach (var d in direct)
+            {
+                if (d.Caller is null || !seen.Add(LocationKey(d.Location))) continue;
+                sites.Add(new CallSite(NormalizeCallable(d.Caller), $"{verb}({TypeBindings.Display(d.Message)})", [d.Location]));
+            }
+
+            // A generic handler forwarding a type-parameter-typed message: Send(message.Command) where Command is T.
+            var forwarded = index.ForwardedDispatchesOf(h.Message);
+            foreach (var (d, wrapper) in forwarded)
+            {
+                var sent = MessageHandlerIndex.BoundTypeArgument(wrapper.Handle.ContainingType, (ITypeParameterSymbol)d.Message)!;
+                sites.Add(new CallSite(NormalizeCallable(d.Caller!), $"{verb}({TypeBindings.Display(sent)})", [d.Location], wrapper));
+            }
+
+            if (direct.Count > 0 || forwarded.Count > 0 || h.Kind != "notification") continue;
+            var publishers = index.DynamicDispatchesOf(h.Message)
+                .Where(d => d.Caller is not null)
+                .Select(d => SymbolText.MemberName(d.Caller!))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (publishers.Count == 0) continue;
+            foreach (var c in index.CreationsOf(h.Message))
+            {
+                if (c.Caller is null || !seen.Add(LocationKey(c.Location))) continue;
+                sites.Add(new CallSite(NormalizeCallable(c.Caller), $"new {h.Message.Name} (published dynamically by {string.Join(", ", publishers)})", [c.Location]));
+            }
+        }
+
+        return sites;
+
+        static (string?, int) LocationKey(Location l) => (l.SourceTree?.FilePath, l.SourceSpan.Start);
     }
 
     /// <summary>
