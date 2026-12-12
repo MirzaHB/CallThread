@@ -2,11 +2,12 @@ using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using CallThread.Core.Workspace;
+using CallThread.Index;
 
 namespace CallThread.Server;
 
 /// <summary>Command-line / environment settings. Env vars use the CALLTHREAD_ prefix (e.g. CALLTHREAD_SOLUTION).</summary>
-internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLevel)
+internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions Index, LogLevel LogLevel)
 {
     public static readonly Dictionary<string, string> SwitchMappings = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -15,11 +16,18 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLev
         ["--max-output"] = "maxOutput",
         ["--log-level"] = "logLevel",
         ["--watch"] = "watch",
+        ["--index"] = "index",
+        ["--index-path"] = "indexPath",
     };
 
     /// <summary>Turns value-less flags into key=value pairs the configuration binder understands.</summary>
     public static string[] NormalizeArgs(string[] args)
-        => [.. args.Select(a => a.Equals("--no-watch", StringComparison.OrdinalIgnoreCase) ? "--watch=false" : a)];
+        => [.. args.Select(a => a.ToLowerInvariant() switch
+        {
+            "--no-watch" => "--watch=false",
+            "--no-index" => "--index=false",
+            _ => a,
+        })];
 
     public static string Version { get; } =
         typeof(ServerOptions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -43,7 +51,11 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, LogLevel LogLev
         if (int.TryParse(config["maxOutput"], out var max) && max >= 1000)
             workspace.MaxOutputChars = max;
 
+        var index = new IndexOptions { Path = config["indexPath"] };
+        if (bool.TryParse(config["index"], out var useIndex))
+            index.Enabled = useIndex;
+
         var level = Enum.TryParse<LogLevel>(config["logLevel"], ignoreCase: true, out var parsed) ? parsed : LogLevel.Information;
-        return new ServerOptions(workspace, level);
+        return new ServerOptions(workspace, index, level);
     }
 }

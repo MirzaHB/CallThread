@@ -24,7 +24,8 @@ public sealed class McpEndToEndTests(SampleShopFixture fixture)
             {
                 Name = "callthread",
                 Command = "dotnet",
-                Arguments = [ServerDllPath(), "--solution", Path.Combine(SampleShopFixture.SolutionDirectory, "SampleShop.slnx")],
+                // --no-index: never write .callthread/ into the shared fixture folder.
+                Arguments = [ServerDllPath(), "--solution", Path.Combine(SampleShopFixture.SolutionDirectory, "SampleShop.slnx"), "--no-index"],
                 WorkingDirectory = SampleShopFixture.SolutionDirectory,
                 EnvironmentVariables = new Dictionary<string, string?> { ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1" },
             }),

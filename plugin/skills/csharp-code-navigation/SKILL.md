@@ -22,6 +22,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Full inheritance picture: base chain, inherited interfaces, derived tree, what a member overrides/implements | `type_hierarchy` |
 | How does execution reach this code? Which endpoints/jobs end up calling it? | `callers` (tree, several levels up) |
 | What does this method do end to end, across services and interfaces? | `callees` (tree, follows single implementations) |
+| Does it compile after my edit? | `diagnostics` (narrow with `file=` or `project=`) |
 
 ## How to use it well
 
@@ -30,6 +31,7 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 - **Read less.** Prefer `describe_symbol` or `file_outline` over opening a file, and `get_source` over reading a whole file when you need one member's body.
 - **Trace interfaces properly.** `find_references` on an implementation also reports calls made through the interface it implements, and `find_implementations` resolves interface members to concrete code. Don't grep for method names to do this.
 - **Trace flows with call trees.** `callees OrdersController.Create depth=3` shows the whole path through services and repositories, resolving interface calls to their implementations (`IOrderService.PlaceAsync ⇒ OrderService`). `callers` does the reverse. Start with depth 2 and go deeper only where needed.
+- **Check edits cheaply.** After editing C# files, call `diagnostics` narrowed with `file=` or `project=` instead of running `dotnet build`.
 - **Respect truncation notes.** When a result says lines were omitted, narrow the query (a `project` filter, a more specific symbol) rather than asking for everything.
 - **Paths** in results are relative to the solution folder and include line numbers (`src/Shop.Api/Program.cs:12`), ready to open with the file tools.
 
@@ -37,4 +39,4 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 
 - Text that isn't C# symbols: string literals, config files (`appsettings.json`), comments, `.razor`/`.cshtml` markup, SQL.
 - When `workspace_status` reports the solution failed to load (often fixed by running `dotnet restore`), or when a project shows load errors.
-- After large edits made in this session: results reflect the files as loaded when the server started. If something you just added isn't found, read the file directly.
+- Results follow saved edits automatically, so don't restart the server. If an answer looks stale, `workspace_status` shows the snapshot version and last refresh; read the file directly if needed.

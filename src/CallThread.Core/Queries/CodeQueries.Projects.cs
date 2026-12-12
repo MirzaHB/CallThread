@@ -44,6 +44,9 @@ public sealed partial class CodeQueries
                 break;
         }
 
+        if (_index?.StatusLine() is { } indexLine)
+            o.Line(indexLine);
+
         var messages = host.LoadMessages;
         if (messages.Count > 0)
         {
@@ -55,7 +58,7 @@ public sealed partial class CodeQueries
     }
 
     /// <summary>Projects in dependency order with framework, kind and project references.</summary>
-    public Task<string> ProjectGraphAsync(bool includePackages = false, CancellationToken ct = default) => Guard(async () =>
+    public Task<string> ProjectGraphAsync(bool includePackages = false, CancellationToken ct = default) => GuardWithIndex(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         var projects = TopologicalOrder(view);
@@ -104,7 +107,7 @@ public sealed partial class CodeQueries
         }
 
         return o.Render(includePackages ? null : "Pass includePackages=true for NuGet references.");
-    });
+    }, index => includePackages ? Task.FromResult<string?>(null) : index.ProjectGraphAsync(Budget, ct));
 
     private static List<Project> TopologicalOrder(SolutionView view)
     {

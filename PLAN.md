@@ -261,7 +261,7 @@ claude mcp add callthread -- dotnet run --project /path/to/CallThread/src/CallTh
 
 **M3, framework awareness (~1 week).** DI index, endpoint index, MediatR handlers, EF model, then `trace_flow` and `feature_map`. This is the differentiator.
 
-**M3.5, SQLite index (~2 to 3 days).** Persist symbols, edges, endpoints, DI and projects (see §5a). Cold-start answers from cache, hash-based incremental refresh.
+**M3.5, SQLite index (~2 to 3 days).** Persist symbols, edges, endpoints, DI and projects (see §5a). Cold-start answers from cache, hash-based incremental refresh. _Status: built (CallThread.Index): symbols, call/implements/inherits/overrides/type-reference edges, projects; cold-start `find_symbol`/`project_graph`. Endpoint, DI and handler tables exist and are filled once the M3 framework indexes are wired in as `IIndexContributor`s. Ids are interned (`names` table) to keep edges small; measured ~0.8 KB per symbol._
 
 **M4, ship it + change impact (~3 to 4 days).** `change_impact` tool (§5b). NuGet tool packaging with `server.json`, Claude Code plugin + skill, README with install instructions, GitHub Actions for test + pack + publish.
 

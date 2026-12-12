@@ -23,7 +23,19 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CallThread.Core\CallThread.Core.csproj" />
+    <ProjectReference Include="..\CallThread.Index\CallThread.Index.csproj" />
   </ItemGroup>
+  <!--
+    SQLite ships native binaries for ~20 platforms (+17 MB). Keep the ones a .NET 10 developer
+    machine can be: Windows/macOS/Linux on x64 and arm64 (glibc and musl). Applies to the tool package.
+  -->
+  <Target Name="TrimSqliteNativeAssets" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_UnneededNative Include="@(ResolvedFileToPublish)"
+                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[\\/](?!(win|win-x64|win-arm64|osx-x64|osx-arm64|linux-x64|linux-arm64|linux-musl-x64|linux-musl-arm64)[\\/])'))" />
+      <ResolvedFileToPublish Remove="@(_UnneededNative)" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include=".mcp\server.json" Pack="true" PackagePath=".mcp\server.json" />

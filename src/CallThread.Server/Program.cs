@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using CallThread.Core.Queries;
 using CallThread.Core.Workspace;
+using CallThread.Index;
 using CallThread.Server;
 
 // Build an empty host on purpose: the default builder would read appsettings.json from the
@@ -22,8 +23,21 @@ builder.Logging.SetMinimumLevel(options.LogLevel);
 
 builder.Services.AddSingleton(options.Workspace);
 builder.Services.AddSingleton<WorkspaceHost>();
+if (options.Index.Enabled)
+{
+    // Persisted index (.callthread/index.db): instant answers while the workspace loads.
+    builder.Services.AddSingleton(options.Index);
+    builder.Services.AddSingleton(sp => new IndexStore(
+        options.Index.Path ?? IndexOptions.DefaultPath(sp.GetRequiredService<WorkspaceHost>().RootDirectory)));
+    builder.Services.AddSingleton<IIndexReader, IndexReader>();
+    builder.Services.AddSingleton(sp => new IndexBuilder(sp.GetRequiredService<IndexStore>(), sp.GetServices<IIndexContributor>()));
+    builder.Services.AddSingleton<IndexService>();
+}
+
 builder.Services.AddSingleton<CodeQueries>();
 builder.Services.AddHostedService<WorkspaceWarmup>();
+if (options.Index.Enabled)
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<IndexService>());
 
 builder.Services
     .AddMcpServer(o =>

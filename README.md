@@ -60,6 +60,19 @@ In order of precedence:
 2. The `CALLTHREAD_SOLUTION` environment variable (same values).
 3. Otherwise the nearest `.slnx`/`.sln` in the working directory or its parents, or a single `.csproj` in the working directory.
 
+Answers stay current while you edit: saved `.cs` changes are applied within about 300 ms, and project-file changes trigger a background re-evaluation while the previous snapshot keeps answering. `workspace_status` shows the snapshot version and last refresh. Turn this off with `--no-watch` (or `CALLTHREAD_WATCH=false`).
+
+### The index (`.callthread/index.db`)
+
+Loading a large solution with MSBuild can take tens of seconds. CallThread therefore keeps a small SQLite index next to the solution, in `.callthread/index.db`, and answers `find_symbol` and `project_graph` from it instantly while the live workspace is still loading (those answers start with `(from index built …; live analysis still loading)`). Everything else waits for the live workspace, and once it's ready every tool answers live.
+
+- **What's stored:** derived facts only. Projects, files with a content hash, every declared type and member (id, kind, signature, location), and relationships between them (calls, implements, inherits, overrides, and types used in signatures). Tables for ASP.NET endpoints, DI registrations and message handlers are reserved for the framework features. No source code, syntax trees or method bodies.
+- **Size:** roughly 0.5 to 1 KB per declared symbol. That's about 0.1 MB for the sample solution, 0.45 MB for CallThread itself (570 symbols), and an estimated few tens of MB for a 50,000-symbol solution.
+- **Freshness:** after the solution loads, and after every change the file watcher picks up, only files whose content hash changed are re-indexed, in the background. Queries never wait for indexing.
+- **Safety:** the folder gets its own `.gitignore` (`*`), so the index is never committed and your `.gitignore` is left alone. An index written by a different CallThread version is deleted and rebuilt. If the folder can't be written, indexing turns itself off and everything else keeps working.
+- **Flags:** `--no-index` (or `CALLTHREAD_INDEX=false`) turns it off. `--index-path <file>` stores it elsewhere.
+- **Reading it yourself:** the `symbol_list` and `edge_list` views show symbols and edges with their text ids and file paths, e.g. `SELECT from_id FROM edge_list WHERE kind = 'calls' AND to_id LIKE 'M:Shop.Application.IOrderService.PlaceAsync(%'`.
+
 Other options: `--max-output <chars>` (default 6000, per tool response) and `--log-level <Trace|Debug|Information|Warning|Error>`. Logs go to stderr; stdout carries the MCP protocol.
 
 ## Tools
@@ -79,8 +92,9 @@ All tools are read-only. Symbols can be given as a simple name (`OrderService`),
 | `type_hierarchy` | Base chain, inherited interfaces and the full derived/implementing tree of a type; what a member overrides/implements and what overrides it |
 | `callers` | Call tree of who calls a method/property, several levels up, including calls through interfaces and base members |
 | `callees` | Call tree of what a method calls, in source order, resolving interface/virtual calls to their implementations |
+| `diagnostics` | Compiler errors and warnings grouped by file (`project`, `file`, `severity=error\|warning\|all`). A cheap compile check after editing, without a full build |
 
-The roadmap (call graphs, DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
+The roadmap (DI and ASP.NET endpoint awareness, request flow tracing, change impact, a SQLite index and a VS Code view) is in [PLAN.md](PLAN.md).
 
 ## Development
 

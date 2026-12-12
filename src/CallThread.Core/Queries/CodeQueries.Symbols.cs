@@ -13,7 +13,7 @@ public sealed partial class CodeQueries
         ["class", "interface", "struct", "record", "enum", "delegate", "type", "method", "property", "field", "event", "ctor"];
 
     /// <summary>Fuzzy search for declarations by name (substring / camel-hump), ranked.</summary>
-    public Task<string> FindSymbolAsync(string query, string? kind = null, string? project = null, int limit = 20, CancellationToken ct = default) => Guard(async () =>
+    public Task<string> FindSymbolAsync(string query, string? kind = null, string? project = null, int limit = 20, CancellationToken ct = default) => GuardWithIndex(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         query = query.Trim();
@@ -73,7 +73,7 @@ public sealed partial class CodeQueries
             o.Line($"{Output.Pad(SymbolText.Kind(s), width)}{SymbolText.Id(s)}  {view.Format(s)}");
 
         return o.Render("Narrow with kind=, project= or a qualified name (Type.Member).");
-    });
+    }, index => index.FindSymbolAsync(query, kind, project, limit, Budget, ct));
 
     private static async Task<IEnumerable<ISymbol>> FindConstructorsAsync(SolutionView view, string typeName, CancellationToken ct)
     {
@@ -134,9 +134,11 @@ public sealed partial class CodeQueries
 
         var locations = target.Locations.Where(l => l.IsInSource).ToArray();
         var projectName = locations.Length > 0 && view.ProjectOf(locations[0]) is { } proj ? ProjectLabel(view, proj) : target.ContainingAssembly?.Name;
-        o.Line(locations.Length <= 1
+        var written = locations.Where(l => !SolutionView.IsGenerated(l)).ToArray();
+        var generatedCount = locations.Length - written.Length;
+        o.Line(written.Length <= 1
             ? $"in {projectName} · {view.Format(target)}"
-            : $"in {projectName} · {string.Join(", ", locations.Select(view.Format))}");
+            : $"in {projectName} · {string.Join(", ", written.Select(view.Format))}" + (generatedCount > 0 ? $" (+{generatedCount} generated)" : ""));
 
         if (target is not INamedTypeSymbol && target.ContainingType is { } containing)
             o.Line($"member of {SymbolText.Kind(containing)} {SymbolText.TypeName(containing)}");

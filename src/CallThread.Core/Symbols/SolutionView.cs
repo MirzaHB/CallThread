@@ -55,11 +55,17 @@ public sealed partial class SolutionView
     /// <summary>Best source location for a symbol, or "[metadata]" / "[generated]".</summary>
     public string Format(ISymbol symbol)
     {
-        var locations = symbol.Locations.Where(l => l.IsInSource).ToArray();
-        if (locations.Length == 0) return $"[metadata: {symbol.ContainingAssembly?.Name}]";
-        var first = Format(locations[0]);
-        if (IsGenerated(locations[0])) first += " [generated]";
-        return locations.Length == 1 ? first : $"{first} (+{locations.Length - 1} partial)";
+        var all = symbol.Locations.Where(l => l.IsInSource).ToArray();
+        if (all.Length == 0) return $"[metadata: {symbol.ContainingAssembly?.Name}]";
+
+        // Hand-written code first; generated parts (regex, logging, source generators) are only counted.
+        var written = all.Where(l => !IsGenerated(l)).ToArray();
+        if (written.Length == 0) return Format(all[0]) + " [generated]";
+        var text = Format(written[0]);
+        if (written.Length > 1) text += $" (+{written.Length - 1} partial)";
+        var generated = all.Length - written.Length;
+        if (generated > 0) text += $" (+{generated} generated)";
+        return text;
     }
 
     public static bool IsGenerated(Location location)

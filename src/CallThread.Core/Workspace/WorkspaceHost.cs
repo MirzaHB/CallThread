@@ -115,6 +115,15 @@ public sealed partial class WorkspaceHost : IDisposable
 
     public bool IsWatching => _watcher is not null;
 
+    /// <summary>The snapshot currently served, or null before the first load finishes. Never waits.</summary>
+    public Solution? CurrentSolution => Volatile.Read(ref _current);
+
+    /// <summary>
+    /// Raised (on a background thread) after a new snapshot is published: the initial load,
+    /// applied file edits, or a re-evaluation. Handlers must be quick and must not throw.
+    /// </summary>
+    public event EventHandler? SnapshotChanged;
+
     /// <summary>Starts loading in the background if it hasn't started yet. Safe to call repeatedly.</summary>
     public void StartLoading()
     {
@@ -234,6 +243,8 @@ public sealed partial class WorkspaceHost : IDisposable
                 _lastRefreshSummary = summary;
             }
         }
+
+        SnapshotChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // ---- File watching ------------------------------------------------------------------

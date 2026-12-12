@@ -12,7 +12,15 @@ namespace CallThread.Core.Queries;
 /// </summary>
 public sealed partial class CodeQueries(WorkspaceHost host)
 {
+    private readonly IIndexReader? _index;
     private SolutionView? _view;
+
+    /// <summary>Uses <paramref name="index"/> to answer some tools while the workspace is still loading.</summary>
+    public CodeQueries(WorkspaceHost host, IIndexReader? index)
+        : this(host)
+    {
+        _index = index;
+    }
 
     private int Budget => host.Options.MaxOutputChars;
 
@@ -70,6 +78,22 @@ public sealed partial class CodeQueries(WorkspaceHost host)
         {
             return e.Message;
         }
+    }
+
+    /// <summary>
+    /// Like <see cref="Guard"/>, but while the live workspace isn't ready yet, answers from the
+    /// persisted index (when there is one) instead of waiting for the load.
+    /// </summary>
+    private async Task<string> GuardWithIndex(Func<Task<string>> query, Func<IIndexReader, Task<string?>> fromIndex)
+    {
+        if (_index is { BuiltAt: { } builtAt } index && host.State is WorkspaceState.NotStarted or WorkspaceState.Loading)
+        {
+            host.StartLoading();
+            if (await fromIndex(index).ConfigureAwait(false) is { } cached)
+                return $"(from index built {builtAt.ToLocalTime():yyyy-MM-dd HH:mm}; live analysis still loading)\n{cached}";
+        }
+
+        return await Guard(query).ConfigureAwait(false);
     }
 
     /// <summary>Line-oriented label for a project, flagging tests.</summary>

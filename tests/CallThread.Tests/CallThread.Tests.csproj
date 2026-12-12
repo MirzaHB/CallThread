@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\CallThread.Core\CallThread.Core.csproj" />
+    <ProjectReference Include="..\..\src\CallThread.Index\CallThread.Index.csproj" />
     <ProjectReference Include="..\..\src\CallThread.Server\CallThread.Server.csproj" />
   </ItemGroup>
 </Project>
