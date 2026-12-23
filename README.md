@@ -70,7 +70,7 @@ See [vscode/README.md](vscode/README.md) for building and running the extension 
 
 **Tips**
 
-- The first question in a big solution can take 10 to 60 s while MSBuild loads it. Later questions take milliseconds, and the `.callthread/` index makes the next startup instant for symbol, endpoint and DI lookups.
+- A question asked right after startup waits for the solution to load and compile (about 6 s on eShop, 16 s on nopCommerce); once that background work is done, questions take well under a second, and the `.callthread/` index makes the next startup instant for symbol, endpoint and DI lookups.
 - If answers start with `⚠ … unresolved references`, run `dotnet restore` in your solution; the server reloads by itself.
 - Logs go to stderr. For more detail add `--log-level Debug` to the server command.
 
@@ -131,12 +131,14 @@ Answers stay current while you edit: saved `.cs` changes are applied within abou
 
 Loading a large solution with MSBuild can take tens of seconds. CallThread therefore keeps a small SQLite index next to the solution, in `.callthread/index.db`, and answers `find_symbol`, `project_graph`, `endpoints`, `di_registrations` (list form) and `message_handlers` from it instantly while the live workspace is still loading (those answers start with `(from index built …; live analysis still loading)`). Everything else waits for the live workspace, and once it's ready every tool answers live.
 
-- **What's stored:** derived facts only. Projects, files with a content hash, every declared type and member (id, kind, signature, location), and relationships between them (calls, implements, inherits, overrides, and types used in signatures). Framework facts too: ASP.NET endpoints (`endpoints`), DI registrations (`di_registrations`) and MediatR-style messages with their handlers and send/publish sites (`messages`, `message_handlers`, `message_dispatches`), stored with the exact text the live tools print so cold-start answers match them. Questions that need the compiler (for example `di_registrations service=…`, which also lists injection sites) wait for the live workspace. No source code, syntax trees or method bodies.
-- **Size:** roughly 0.5 to 1 KB per declared symbol. That's about 0.1 MB for the sample solution, 0.45 MB for CallThread itself (570 symbols), and an estimated few tens of MB for a 50,000-symbol solution.
+- **What's stored:** derived facts only. Projects, files with a content hash, and every declared type and member (id, kind, signature, location). Framework facts too: ASP.NET endpoints (`endpoints`), DI registrations (`di_registrations`) and MediatR-style messages with their handlers and send/publish sites (`messages`, `message_handlers`, `message_dispatches`), stored with the exact text the live tools print so cold-start answers match them. Questions that need the compiler (for example `di_registrations service=…`, which also lists injection sites) wait for the live workspace. No source code, syntax trees or method bodies.
+- **Size:** roughly 0.5 KB per declared symbol: 1.0 MB for eShop (1,845 symbols) and 17 MB for nopCommerce (36,205 symbols).
 - **Freshness:** after the solution loads, and after every change the file watcher picks up, only files whose content hash changed are re-indexed, in the background. Queries never wait for indexing.
 - **Safety:** the folder gets its own `.gitignore` (`*`), so the index is never committed and your `.gitignore` is left alone. An index written by a different CallThread version is deleted and rebuilt. If the folder can't be written, indexing turns itself off and everything else keeps working.
 - **Flags:** `--no-index` (or `CALLTHREAD_INDEX=false`) turns it off. `--index-path <file>` stores it elsewhere.
-- **Reading it yourself:** the `symbol_list` and `edge_list` views show symbols and edges with their text ids and file paths, e.g. `SELECT from_id FROM edge_list WHERE kind = 'calls' AND to_id LIKE 'M:Shop.Application.IOrderService.PlaceAsync(%'`.
+- **Reading it yourself:** the `symbol_list` view shows symbols with their file paths, e.g. `SELECT id, file, line FROM symbol_list WHERE name = 'PlaceAsync'`.
+
+**Warm-up:** once the solution is loaded, the server compiles it in the background so the first question doesn't wait. That uses CPU for a few seconds and memory for the whole session (about 1.3 GB on a 390,000-line solution) even if no question comes. `--no-warmup` (or `CALLTHREAD_WARMUP=false`) turns it off, and the first question then does the work.
 
 Other options: `--max-output <chars>` (default 6000, per tool response) and `--log-level <Trace|Debug|Information|Warning|Error>`. Logs go to stderr; stdout carries the MCP protocol.
 

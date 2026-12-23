@@ -4,6 +4,10 @@
     <AssemblyName>callthread</AssemblyName>
     <RootNamespace>CallThread.Server</RootNamespace>
 
+    <!-- Most of a session's work happens once, right after start. Skipping profile-guided recompilation
+         took the first query on nopCommerce from 19.5 s to 15.2 s. -->
+    <TieredPGO>false</TieredPGO>
+
     <!-- dotnet tool / MCP server packaging -->
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>callthread</ToolCommandName>

@@ -4,7 +4,7 @@ namespace CallThread.Index;
 internal static class IndexSchema
 {
     /// <summary>Stored in <c>PRAGMA user_version</c>.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const string Create = """
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -15,10 +15,6 @@ internal static class IndexSchema
             project TEXT NOT NULL,
             content_hash TEXT NOT NULL,      -- SHA-256 of the file text
             indexed_at TEXT NOT NULL);
-
-        -- Symbol ids are long (namespaces, parameter types) and edges repeat them, so edges store
-        -- integer keys into this table. Use the edge_list view to read edges with their text ids.
-        CREATE TABLE names (key INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
 
         CREATE TABLE projects (
             name TEXT PRIMARY KEY,
@@ -45,20 +41,6 @@ internal static class IndexSchema
         CREATE VIEW symbol_list AS
             SELECT s.id, s.kind, s.name, s.container_id, s.project, files.path AS file, s.line, s.end_line, s.signature, s.accessibility
             FROM symbols s JOIN files ON files.key = s.file_key;
-
-        CREATE TABLE edges (
-            from_key INTEGER NOT NULL,       -- names.key
-            to_key INTEGER NOT NULL,         -- names.key
-            kind TEXT NOT NULL,              -- calls | implements | inherits | overrides | references_type
-            file_key INTEGER NOT NULL,       -- files.key
-            line INTEGER NOT NULL);
-
-        CREATE VIEW edge_list AS
-            SELECT f.id AS from_id, t.id AS to_id, e.kind, files.path AS file, e.line
-            FROM edges e
-            JOIN names f ON f.key = e.from_key
-            JOIN names t ON t.key = e.to_key
-            JOIN files ON files.key = e.file_key;
 
         -- Framework facts, written by IIndexContributor implementations.
         -- Display columns (handler_display, text, location...) hold the exact strings the live tools print,
@@ -92,8 +74,5 @@ internal static class IndexSchema
         CREATE INDEX ix_symbols_name ON symbols (name COLLATE NOCASE);
         CREATE INDEX ix_symbols_id ON symbols (id);
         CREATE INDEX ix_symbols_file ON symbols (file_key);
-        CREATE INDEX ix_edges_to ON edges (to_key);
-        CREATE INDEX ix_edges_from ON edges (from_key);
-        CREATE INDEX ix_edges_file ON edges (file_key);
         """;
 }

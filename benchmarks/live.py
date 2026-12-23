@@ -8,6 +8,7 @@ the number of sessions first and does nothing without --yes.
   python3 benchmarks/live.py --corpus eshop --set feature --reps 3 --yes
   python3 benchmarks/live.py --corpus nopcommerce --yes
   python3 benchmarks/live.py --arm spannercg=path/to/mcp.json --yes   # another MCP server as an extra arm
+  python3 benchmarks/live.py --plugin-arm csharp-lsp=path/to/plugin --yes   # a Claude Code plugin as an extra arm
   python3 benchmarks/live.py --report-only
 """
 
@@ -43,6 +44,7 @@ def read_turn(lines: Iterable[str]) -> dict[str, Any]:
     calls: list[str] = []
     requests: set[str] = set()
     servers: list[dict[str, Any]] = []
+    plugins: list[str] = []
     for line in lines:
         try:
             event = json.loads(line)
@@ -50,6 +52,7 @@ def read_turn(lines: Iterable[str]) -> dict[str, Any]:
             continue
         if event.get("type") == "system" and event.get("subtype") == "init":
             servers = event.get("mcp_servers", [])
+            plugins = [p.get("name", "") for p in event.get("plugins", [])]
         elif event.get("type") == "assistant":
             message = event["message"]
             requests.add(message.get("id", ""))
@@ -64,7 +67,7 @@ def read_turn(lines: Iterable[str]) -> dict[str, Any]:
                 "session_cost": event.get("total_cost_usd") or 0.0,
                 "input": usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0),
                 "cached": usage.get("cache_read_input_tokens", 0), "output": usage.get("output_tokens", 0),
-                "requests": len(requests), "tools": dict(tools), "calls": calls, "servers": servers,
+                "requests": len(requests), "tools": dict(tools), "calls": calls, "servers": servers, "plugins": plugins,
             }
     raise RuntimeError("claude ended before answering")
 
@@ -75,10 +78,12 @@ def turn_costs(turns: list[dict[str, Any]]) -> list[float]:
     return [now - before for before, now in zip([0.0, *totals], totals)]
 
 
-def run_session(root: Path, config: Path, questions: list[dict[str, Any]], model: str, effort: str) -> list[dict[str, Any]]:
+def run_session(root: Path, config: Path, questions: list[dict[str, Any]], model: str, effort: str, plugin: Path | None = None) -> list[dict[str, Any]]:
     command = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--model", model, "--effort", effort, "--permission-mode", "auto", "--no-session-persistence",
                "--strict-mcp-config", "--mcp-config", str(config)]
+    if plugin:
+        command += ["--plugin-dir", str(plugin)]
     with tempfile.TemporaryFile("w+") as errors:
         process = subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
         assert process.stdin and process.stdout
@@ -139,6 +144,7 @@ def main() -> None:
     parser.add_argument("--model", default="claude-opus-5-5")
     parser.add_argument("--effort", default="medium")
     parser.add_argument("--arm", action="append", default=[], metavar="NAME=MCP_JSON", help="extra arm")
+    parser.add_argument("--plugin-arm", action="append", default=[], metavar="NAME=DIR", help="extra arm: no MCP server, this plugin loaded")
     parser.add_argument("--tag", default="", help="label for this build, added to the callthread arm's name")
     parser.add_argument("--yes", action="store_true", help="really start the sessions")
     parser.add_argument("--report-only", action="store_true")
@@ -149,7 +155,8 @@ def main() -> None:
         sets = json.loads((HERE / "questions" / "live.json").read_text())[args.corpus]
         chosen = args.set or list(sets)
         extra = dict(a.split("=", 1) for a in args.arm)
-        arms = 2 + len(extra)
+        plugins = {name: Path(path).resolve() for name, path in (a.split("=", 1) for a in args.plugin_arm)}
+        arms = 2 + len(extra) + len(plugins)
         print(f"{arms * args.reps * len(chosen)} sessions, {arms * args.reps * sum(len(sets[s]) for s in chosen)} questions on {args.model}")
         if not args.yes:
             raise SystemExit("Nothing started. Add --yes to run them.")
@@ -163,15 +170,20 @@ def main() -> None:
             "type": "stdio", "command": "dotnet", "args": [str(server), "--solution", str(solution)]}}}))
         without_config.write_text('{"mcpServers":{}}')
         configs = {"callthread" + (f"-{args.tag}" if args.tag else ""): with_config, "without": without_config,
-                   **{name: Path(path).resolve() for name, path in extra.items()}}
+                   **{name: Path(path).resolve() for name, path in extra.items()},
+                   **{name: without_config for name in plugins}}
 
         for rep in range(1, args.reps + 1):
-            for set_name in chosen:
-                # Arms alternate and swap order every repeat, so drift and warm caches favour neither.
-                for arm, config in (list(configs.items()) if rep % 2 else list(configs.items())[::-1]):
-                    turns = run_session(root, config, sets[set_name], args.model, args.effort)
+            for position, set_name in enumerate(chosen):
+                # The order rotates with every set and repeat, so drift and warm caches favour no arm.
+                order = list(configs.items())
+                first = (rep + position) % len(order)
+                for arm, config in order[first:] + order[:first]:
+                    turns = run_session(root, config, sets[set_name], args.model, args.effort, plugins.get(arm))
                     connected = [s for s in turns[0]["servers"] if s.get("status") == "connected"]
-                    if arm != "without" and not connected:
+                    if arm in plugins and not any(json.loads((plugins[arm] / ".claude-plugin/plugin.json").read_text())["name"] == p for p in turns[0]["plugins"]):
+                        raise SystemExit(f"{arm}: the plugin did not load; results would be meaningless")
+                    if arm != "without" and arm not in plugins and not connected:
                         raise SystemExit(f"{arm}: the MCP server did not connect; results would be meaningless")
                     name = f"{args.corpus}-{set_name}-{arm}-{args.model}-{time.strftime('%Y%m%d-%H%M%S')}.json"
                     (RESULTS / name).write_text(json.dumps({"corpus": args.corpus, "set": set_name, "arm": arm, "model": args.model, "turns": turns}, indent=1))

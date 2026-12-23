@@ -45,10 +45,9 @@ public sealed class IndexReader(IndexStore store) : IIndexReader
         var builtAt = ReadBuiltAt(connection);
         if (builtAt is null) return null;
         var symbols = Scalar(connection, "SELECT COUNT(DISTINCT id) FROM symbols");
-        var edges = Scalar(connection, "SELECT COUNT(*) FROM edges");
         var files = Scalar(connection, "SELECT COUNT(*) FROM files");
         var size = new FileInfo(store.Path).Length;
-        return $"Index: {symbols} symbols, {edges} edges, {files} files · {size / 1024.0:F0} KB · updated {builtAt.Value.ToLocalTime():HH:mm:ss} · {store.Path}";
+        return $"Index: {symbols} symbols, {files} files · {size / 1024.0:F0} KB · updated {builtAt.Value.ToLocalTime():HH:mm:ss} · {store.Path}";
     }
 
     public Task<string?> FindSymbolAsync(string query, string? kind, string? project, int limit, int budget, CancellationToken ct)

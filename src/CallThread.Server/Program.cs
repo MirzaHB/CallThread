@@ -22,6 +22,7 @@ var options = ServerOptions.Bind(builder.Configuration);
 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Logging.SetMinimumLevel(options.LogLevel);
 
+builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(options.Workspace);
 builder.Services.AddSingleton<WorkspaceHost>();
 if (options.Index.Enabled)
@@ -36,11 +37,16 @@ if (options.Index.Enabled)
     builder.Services.AddSingleton<IIndexContributor, DiContributor>();
     builder.Services.AddSingleton<IIndexContributor, MessageHandlerContributor>();
     builder.Services.AddSingleton(sp => new IndexBuilder(sp.GetRequiredService<IndexStore>(), sp.GetServices<IIndexContributor>()));
-    builder.Services.AddSingleton<IndexService>();
+    builder.Services.AddSingleton(sp => new IndexService(
+        sp.GetRequiredService<WorkspaceHost>(), sp.GetRequiredService<IndexBuilder>(), options.Index, sp.GetService<ILogger<IndexService>>())
+    {
+        RunAfter = () => sp.GetRequiredService<WorkspaceWarmup>().Current,
+    });
 }
 
 builder.Services.AddSingleton<CodeQueries>();
-builder.Services.AddHostedService<WorkspaceWarmup>();
+builder.Services.AddSingleton<WorkspaceWarmup>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkspaceWarmup>());
 if (options.Index.Enabled)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<IndexService>());
 

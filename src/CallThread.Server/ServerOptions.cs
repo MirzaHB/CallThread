@@ -7,7 +7,7 @@ using CallThread.Index;
 namespace CallThread.Server;
 
 /// <summary>Command-line / environment settings. Env vars use the CALLTHREAD_ prefix (e.g. CALLTHREAD_SOLUTION).</summary>
-internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions Index, LogLevel LogLevel, IReadOnlySet<string>? Tools)
+internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions Index, LogLevel LogLevel, IReadOnlySet<string>? Tools, bool WarmUp)
 {
     /// <summary>
     /// The tools listed by default. In live sessions (benchmarks/README.md) exact usage and caller lookups were
@@ -39,6 +39,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         ["--index"] = "index",
         ["--index-path"] = "indexPath",
         ["--tools"] = "tools",
+        ["--warmup"] = "warmup",
     };
 
     /// <summary>Turns value-less flags into key=value pairs the configuration binder understands.</summary>
@@ -47,6 +48,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         {
             "--no-watch" => "--watch=false",
             "--no-index" => "--index=false",
+            "--no-warmup" => "--warmup=false",
             _ => a,
         })];
 
@@ -76,6 +78,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
             index.Enabled = useIndex;
 
         var level = Enum.TryParse<LogLevel>(config["logLevel"], ignoreCase: true, out var parsed) ? parsed : LogLevel.Information;
-        return new ServerOptions(workspace, index, level, ParseTools(config["tools"]));
+        return new ServerOptions(workspace, index, level, ParseTools(config["tools"]),
+            WarmUp: !bool.TryParse(config["warmup"], out var warmUp) || warmUp);
     }
 }

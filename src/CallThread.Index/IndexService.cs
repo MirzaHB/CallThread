@@ -40,6 +40,12 @@ public sealed partial class IndexService : IHostedService, IDisposable
     /// <summary>Number of passes completed; tests poll this.</summary>
     public int Passes { get; private set; }
 
+    /// <summary>
+    /// Work each pass waits for first, so indexing (which only helps the next start) doesn't compete with
+    /// getting ready to answer questions now. Must not throw.
+    /// </summary>
+    public Func<Task>? RunAfter { get; init; }
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _host.SnapshotChanged += OnSnapshotChanged;
@@ -83,6 +89,7 @@ public sealed partial class IndexService : IHostedService, IDisposable
                 await _signal.WaitAsync(ct).ConfigureAwait(false);
                 // Debounce: let a burst of edits settle into one pass.
                 await Task.Delay(_options.Debounce, ct).ConfigureAwait(false);
+                if (RunAfter is not null) await RunAfter().WaitAsync(ct).ConfigureAwait(false);
                 Interlocked.Exchange(ref _pending, 0);
 
                 if (_host.CurrentSolution is not { } solution) continue;

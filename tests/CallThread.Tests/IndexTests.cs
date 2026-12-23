@@ -41,12 +41,6 @@ public sealed class IndexTests(IndexTestFixture fixture) : IClassFixture<IndexTe
         Assert.Equal(0, result.FilesUnchanged);
 
         using var db = Open(store);
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'calls' AND from_id LIKE 'M:Shop.Api.Controllers.OrdersController.Create(%' AND to_id LIKE 'M:Shop.Application.IOrderService.PlaceAsync(%'"));
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'implements' AND from_id = 'T:Shop.Application.OrderService' AND to_id = 'T:Shop.Application.IOrderService'"));
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'implements' AND from_id LIKE 'M:Shop.Application.OrderService.PlaceAsync(%' AND to_id LIKE 'M:Shop.Application.IOrderService.PlaceAsync(%'"));
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'inherits' AND from_id = 'T:Shop.Domain.Pricing.LoyaltyDiscount' AND to_id = 'T:Shop.Domain.Pricing.PercentageDiscount'"));
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'overrides' AND from_id LIKE 'M:Shop.Domain.Pricing.PercentageDiscount.Apply(%' AND to_id LIKE 'M:Shop.Domain.Pricing.DiscountPolicy.Apply(%'"));
-        Assert.Equal(1, Count(db, "SELECT COUNT(*) FROM edge_list WHERE kind = 'references_type' AND from_id LIKE 'M:Shop.Application.IOrderService.PlaceAsync(%' AND to_id = 'T:Shop.Domain.Orders.Order'"));
         // Partial class: one row per declaring file.
         Assert.Equal(2, Count(db, "SELECT COUNT(*) FROM symbol_list WHERE id = 'T:Shop.Domain.Orders.Order'"));
         // Primary constructor is indexed; generated files (obj/) are not.
@@ -84,8 +78,6 @@ public sealed class IndexTests(IndexTestFixture fixture) : IClassFixture<IndexTe
         using (var db = Open(store))
         {
             Assert.Equal(0, Count(db, "SELECT COUNT(*) FROM symbol_list WHERE id LIKE 'T:Shop.Domain.Orders.%Validator%' OR id LIKE 'M:Shop.Domain.Orders.ValidatorExtras.%'"));
-            Assert.Equal(0, Count(db, "SELECT COUNT(*) FROM edge_list WHERE file LIKE '%IOrderValidator.cs'"));
-            Assert.Equal(0, Count(db, "SELECT COUNT(*) FROM names WHERE id LIKE '%ValidatorExtras%'"));
         }
     }
 

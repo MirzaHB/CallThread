@@ -9,7 +9,6 @@ public sealed class IndexWriter : IDisposable
     private readonly SqliteConnection _connection;
     private readonly SqliteTransaction _transaction;
     private readonly Dictionary<string, SqliteCommand> _commands = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _files = new(StringComparer.Ordinal);
 
     internal IndexWriter(SqliteConnection connection)
@@ -20,7 +19,6 @@ public sealed class IndexWriter : IDisposable
 
     internal int SymbolRows { get; private set; }
 
-    internal int EdgeRows { get; private set; }
 
     public void AddEndpoint(int ordinal, EndpointRow row)
         => Run("INSERT INTO endpoints VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i)",
@@ -57,13 +55,7 @@ public sealed class IndexWriter : IDisposable
         SymbolRows++;
     }
 
-    internal void AddEdge(string fromId, string toId, string kind, string file, int line)
-    {
-        Run("INSERT INTO edges VALUES ($a, $b, $c, $d, $e)", Name(fromId), Name(toId), kind, FileKey(file), line);
-        EdgeRows++;
-    }
-
-    /// <summary>Records a file with its hash; must be called before edges are added for it.</summary>
+    /// <summary>Records a file with its hash; must be called before symbols are added for it.</summary>
     internal void SetFile(string path, string project, string hash, string indexedAt)
     {
         _files[path] = Scalar(
@@ -76,26 +68,10 @@ public sealed class IndexWriter : IDisposable
     private long FileKey(string path)
         => _files.TryGetValue(path, out var key) ? key : throw new InvalidOperationException($"SetFile was not called for {path}.");
 
-    private long Name(string id)
-    {
-        if (!_names.TryGetValue(id, out var key))
-        {
-            key = Scalar("INSERT INTO names (id) VALUES ($a) ON CONFLICT (id) DO UPDATE SET id = excluded.id RETURNING key", id);
-            _names[id] = key;
-        }
-
-        return key;
-    }
-
-    /// <summary>Drops interned ids no edge points at any more (after files changed or were removed).</summary>
-    internal void PruneNames()
-        => Run("DELETE FROM names WHERE key NOT IN (SELECT from_key FROM edges UNION SELECT to_key FROM edges)");
-
     /// <summary>Removes everything that came from one file (before re-indexing it, or when it was deleted).</summary>
     internal void DeleteFile(string path)
     {
         Run("DELETE FROM symbols WHERE file_key = (SELECT key FROM files WHERE path = $a)", path);
-        Run("DELETE FROM edges WHERE file_key = (SELECT key FROM files WHERE path = $a)", path);
         Run("DELETE FROM files WHERE path = $a", path);
         _files.Remove(path);
     }
