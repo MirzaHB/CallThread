@@ -1,5 +1,18 @@
 # What the benchmarks say
 
+## Read this first: live sessions (2026-12-23)
+
+The percentages further down (79 to 81%) come from scripted plans, not a real model, and **should not be quoted as
+savings**. In real Claude Code sessions:
+
+- **"Who calls or uses this?" questions: 17% cheaper** on Sonnet 5.6 in a test whose questions and pass mark were
+  committed beforehand ([callers-test.md](callers-test.md)). Earlier sessions gave 14%.
+- **A mix of question types: about 6% cheaper** on Sonnet 5.6, and that may be chance (likely range 11% cheaper to no
+  change). Questions that weren't about callers or usages showed no saving.
+- **Opus: no saving** in single sessions (about 2% more expensive).
+- **Correctness: about the same** with and without it. The strong models found nearly every expected fact by grep.
+
+
 Second run, 2026-12-12, against CallThread at `9669a0a` (after M3/M4: 19 tools, including trace_flow,
 message_handlers, endpoints and di_registrations). 22 questions on three codebases. Numbers are from
 [results/REPORT.md](results/REPORT.md); re-run `python3 benchmarks/run.py` to refresh them. This file is
