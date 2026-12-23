@@ -192,6 +192,84 @@
           "localization": "LocalizationService"
         }
       }
+    ],
+    "callers": [
+      {
+        "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+        "facts": {
+          "direct caller": "SignInCustomerAsync",
+          "login": "(?i)log(s|ged|ging)? ?in|\\bLogin\\b",
+          "register": "(?i)regist",
+          "external auth": "(?i)external|ExternalAuthenticationService",
+          "google authenticator": "(?i)Google ?Authenticator|multi-?factor|MFA"
+        }
+      },
+      {
+        "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+        "facts": {
+          "registration": "(?i)regist",
+          "redeem at order": "SaveOrderDetailsAsync|(?i:redeem|spen[dt])",
+          "award": "AwardRewardPointsAsync|(?i:award|earn)",
+          "reduce": "ReduceRewardPointsAsync|(?i:reduc|taken back|deduct|revers)",
+          "return redeemed": "ReturnBackRedeemedRewardPointsAsync|(?i:return|refund|restor|give\\w* back)",
+          "admin": "RewardPointsHistoryAdd|(?i:admin)",
+          "cancel": "(?i)cancel",
+          "delete": "(?i)delet"
+        }
+      },
+      {
+        "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+        "facts": {
+          "implementation": "EncryptionService",
+          "check password": "PasswordsMatch|CustomerRegistrationService\\.cs:11\\d",
+          "register": "RegisterCustomerAsync|CustomerRegistrationService\\.cs:32\\d",
+          "change password": "ChangePasswordAsync|CustomerRegistrationService\\.cs:42\\d",
+          "tests": "EncryptionServiceTests"
+        }
+      },
+      {
+        "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+        "facts": {
+          "link filter": "CheckDiscountCoupon",
+          "cart page": "ShoppingCartController",
+          "cart migration": "MigrateShoppingCartAsync|ShoppingCartService",
+          "itself": "CustomerService"
+        }
+      },
+      {
+        "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+        "facts": {
+          "placing an order": "OrderProcessingService|AddGiftCardsAsync",
+          "admin adds product": "AddProductToOrder|(?i:add\\w* (a |the )?(gift card |product|gift card))",
+          "admin button": "GiftCardController|GenerateCouponCode"
+        }
+      },
+      {
+        "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+        "facts": {
+          "admin": "Admin[\\s\\S]{0,60}ShoppingCartController|DeleteItem",
+          "rfq plugin": "RFQ|Rfq"
+        }
+      },
+      {
+        "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+        "facts": {
+          "checkout": "CheckoutController",
+          "account pages": "Controllers/CustomerController|AddressAdd",
+          "admin": "(?i)admin",
+          "paypal": "PayPal",
+          "avalara": "Avalara",
+          "tests": "CustomerServiceTests",
+          "factory tests": "CheckoutModelFactoryTests"
+        }
+      },
+      {
+        "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+        "facts": {
+          "admin": "VoidOrderOffline|(?i:admin)",
+          "paypal webhook": "(?i)PayPal[\\s\\S]{0,300}webhook|webhook[\\s\\S]{0,300}PayPal"
+        }
+      }
     ]
   }
 }
