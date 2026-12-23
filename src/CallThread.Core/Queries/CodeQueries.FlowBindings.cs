@@ -16,19 +16,35 @@ public sealed partial class CodeQueries
     /// </summary>
     private sealed class TypeBindings
     {
-        public static readonly TypeBindings Empty = new(ImmutableSortedDictionary<string, ITypeSymbol>.Empty.WithComparers(StringComparer.Ordinal));
+        public static readonly TypeBindings Empty = new(ImmutableSortedDictionary<string, ITypeSymbol>.Empty.WithComparers(StringComparer.Ordinal), null);
 
         private readonly ImmutableSortedDictionary<string, ITypeSymbol> _map;
 
-        private TypeBindings(ImmutableSortedDictionary<string, ITypeSymbol> map) => _map = map;
+        private TypeBindings(ImmutableSortedDictionary<string, ITypeSymbol> map, INamedTypeSymbol? thisType)
+        {
+            _map = map;
+            ThisType = thisType;
+        }
+
+        /// <summary>
+        /// The concrete type of <c>this</c> when it is known to be more derived than the member's own type:
+        /// inside <c>IdentifiedCommandHandler&lt;T, R&gt;.Handle</c> reached as <c>CreateOrderIdentifiedCommandHandler</c>,
+        /// a virtual or abstract call on <c>this</c> runs that class's override.
+        /// </summary>
+        public INamedTypeSymbol? ThisType { get; }
+
+        /// <summary>These bindings with <paramref name="thisType"/> as the receiver type (null clears it).</summary>
+        public TypeBindings WithThis(INamedTypeSymbol? thisType)
+            => SymbolEqualityComparer.Default.Equals(thisType, ThisType) ? this : new(_map, thisType);
 
         /// <summary>Appended to a member's id for the "already expanded" and recursion checks: empty when nothing is bound.</summary>
-        public string Signature => _map.IsEmpty
+        public string Signature => (_map.IsEmpty
             ? ""
-            : "<" + string.Join(",", _map.Select(kv => kv.Key + "=" + FullName(kv.Value))) + ">";
+            : "<" + string.Join(",", _map.Select(kv => kv.Key + "=" + FullName(kv.Value))) + ">")
+            + (ThisType is null ? "" : "|this=" + SymbolText.Id(ThisType.OriginalDefinition));
 
         public static TypeBindings From(IReadOnlyDictionary<string, ITypeSymbol> map)
-            => new(ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, map));
+            => new(ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, map), null);
 
         public static string KeyOf(ITypeParameterSymbol parameter)
         {

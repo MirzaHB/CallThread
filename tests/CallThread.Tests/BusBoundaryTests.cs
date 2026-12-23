@@ -27,7 +27,7 @@ public sealed class BusBoundaryTests(BusFixture fixture) : IClassFixture<BusFixt
     {
         var text = await _queries.MessageHandlersAsync("OrderPaidIntegrationEvent", ct: _ct);
         AssertHas("event  OrderPaidIntegrationEvent  (declared in Catalog, Ordering, Webhooks)", text, StringComparison.Ordinal);
-        AssertHas("⇒ Catalog: OrderPaidIntegrationEventHandler.Handle  src/Catalog/Catalog.cs:9  subscribed src/Catalog/Catalog.cs:15", text, StringComparison.Ordinal);
+        AssertHas("⇒ Catalog: OrderPaidIntegrationEventHandler.Handle  src/Catalog/Catalog.cs:9  subscribed src/Catalog/Catalog.cs:20", text, StringComparison.Ordinal);
         AssertHas("⇒ Webhooks: OrderPaidIntegrationEventHandler.Handle", text, StringComparison.Ordinal);
         AssertHas("published from PaymentService.MarkPaidAsync  src/Ordering/Ordering.cs:17", text, StringComparison.Ordinal);
     }
@@ -80,6 +80,106 @@ public sealed class BusBoundaryTests(BusFixture fixture) : IClassFixture<BusFixt
     {
         var text = await _queries.TraceFlowAsync("OrderPaidIntegrationEvent", ct: _ct);
         AssertHas("OrderPaidIntegrationEvent (bus event, matched by name) ⇒ Catalog: OrderPaidIntegrationEventHandler.Handle, Webhooks: OrderPaidIntegrationEventHandler.Handle", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_BaseTypedPublishInAnotherService_OnlySeesThatServicesEvents()
+    {
+        // Ordering creates OrderPaidIntegrationEvent; Catalog's handler publishes through the base type.
+        // Only what Catalog created may be named there, not events created earlier in Ordering.
+        var text = await _queries.TraceFlowAsync("PaymentService.MarkPaidAsync", ct: _ct);
+        AssertHas("[bus] publish StockReservedIntegrationEvent (created along this path; medium confidence)", text, StringComparison.Ordinal);
+        AssertLacks("publish OrderPaidIntegrationEvent, StockReservedIntegrationEvent", text, StringComparison.Ordinal);
+        AssertLacks("↻ recursive", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_BoundaryHopDoesNotUseDepth()
+    {
+        // depth 1 lists only the root's own calls, but the handlers across the bus are still expanded one level.
+        var text = await _queries.TraceFlowAsync("PaymentService.MarkPaidAsync", depth: 1, ct: _ct);
+        AssertHas("WebhookSender.SendAsync", text, StringComparison.Ordinal);
+        AssertHas("(Send/Publish and cross-service hops don't use depth)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_HidesHelperCallsAndShortensLogging()
+    {
+        var text = await _queries.TraceFlowAsync("OrderPaidIntegrationEvent", bodies: true, ct: _ct);
+        // The logging extension is a helper call: hidden in the tree, counted in the footer.
+        AssertLacks("LoggerExtensions.LogInformation", text, StringComparison.Ordinal);
+        AssertHas("helper call", text, StringComparison.Ordinal);
+        // In the bodies, the three-line log call becomes one line.
+        AssertHas("logger.LogInformation(…);  // 3 lines", text, StringComparison.Ordinal);
+        AssertHas("return sender.SendAsync(\"paid\", @event.OrderId);", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_IncludeExternal_ShowsHelperCalls()
+    {
+        var text = await _queries.TraceFlowAsync("OrderPaidIntegrationEvent", includeExternal: true, ct: _ct);
+        AssertHas("LoggerExtensions.LogInformation", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetSource_ProjectQualifiedNames()
+    {
+        foreach (var name in new[] { "Catalog: OrderPaidIntegrationEventHandler.Handle", "Catalog OrderPaidIntegrationEventHandler.Handle" })
+        {
+            var text = await _queries.GetSourceAsync(name, ct: _ct);
+            AssertHas("// src/Catalog/Catalog.cs:9-14", text, StringComparison.Ordinal);
+            AssertLacks("src/Webhooks/", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task GetSource_PathAndLine_IsTheMemberThere()
+    {
+        var text = await _queries.GetSourceAsync("src/Catalog/Catalog.cs:12", ct: _ct);
+        AssertHas("// src/Catalog/Catalog.cs:9-14", text, StringComparison.Ordinal);
+        AssertHas("public Task Handle(OrderPaidIntegrationEvent @event)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetSource_NameInTwoServices_ShowsBoth()
+    {
+        var text = await _queries.GetSourceAsync("OrderPaidIntegrationEventHandler.Handle", ct: _ct);
+        AssertHas("matches 2 symbols; showing each.", text, StringComparison.Ordinal);
+        AssertHas("// src/Catalog/Catalog.cs:9-14", text, StringComparison.Ordinal);
+        AssertHas("// src/Webhooks/Webhooks.cs:12-18", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFlow_FromPathAndLine()
+    {
+        var text = await _queries.TraceFlowAsync("src/Webhooks/Webhooks.cs:12", ct: _ct);
+        Assert.StartsWith("OrderPaidIntegrationEventHandler.Handle  src/Webhooks/Webhooks.cs:12", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindReferences_NewName_ListsTextTheCompilerCannotSee()
+    {
+        var text = await _queries.FindReferencesAsync("WebhookSender.SendAsync", newName: "DeliverAsync", ct: _ct);
+        AssertHas("Rename SendAsync → DeliverAsync:", text, StringComparison.Ordinal);
+        AssertHas("no existing member named DeliverAsync in WebhookSender", text, StringComparison.Ordinal);
+        AssertHas("1 mention in string literals (reflection, routes, keys: not renamed by the IDE): src/Webhooks/Webhooks.cs:34", text, StringComparison.Ordinal);
+        AssertHas("1 mention in comments: src/Webhooks/Webhooks.cs:28", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindReferences_NewName_ReportsClash()
+    {
+        var text = await _queries.FindReferencesAsync("PaymentService.ShipAsync", newName: "CancelAsync", ct: _ct);
+        AssertHas("⚠ already named CancelAsync: PaymentService.CancelAsync (src/Ordering/Ordering.cs:", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindReferences_NewName_ListsImplementationsToRenameWithIt()
+    {
+        var text = await _queries.FindReferencesAsync("IIntegrationEventHandler.Handle", newName: "HandleAsync", ct: _ct);
+        AssertHas("rename with it: ", text, StringComparison.Ordinal);
+        AssertHas("OrderPaidIntegrationEventHandler.Handle (src/Catalog/Catalog.cs:9)", text, StringComparison.Ordinal);
+        AssertHas("OrderPaidIntegrationEventHandler.Handle (src/Webhooks/Webhooks.cs:12)", text, StringComparison.Ordinal);
     }
 }
 

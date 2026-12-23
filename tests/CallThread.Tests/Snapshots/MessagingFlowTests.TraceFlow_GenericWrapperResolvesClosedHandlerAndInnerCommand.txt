@@ -1,6 +1,7 @@
 PUT /api/returns/{id:guid}/approve → ReturnsController.Approve  src/Shop.Api/Controllers/ReturnsController.cs:13
 └─ ISender.Send(IdentifiedCommand<ApproveReturnCommand, bool>) ⇒ ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
    ├─ IRequestLog.Exists ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:20
+   ├─ IdentifiedCommandHandler<T, R>.CreateResultForDuplicateRequest ⇒ ApproveReturnIdentifiedCommandHandler (receiver is ApproveReturnIdentifiedCommandHandler)  src/Shop.Application/Returns/ApproveReturnIdentifiedCommandHandler.Duplicates.cs:6
    ├─ IRequestLog.Record ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:22
    └─ ISender.Send(ApproveReturnCommand) ⇒ ApproveReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:12
       ├─ IReturnRepository.FindAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:44
@@ -8,8 +9,7 @@ PUT /api/returns/{id:guid}/approve → ReturnsController.Approve  src/Shop.Api/C
       │  └─ Entity.AddDomainEvent  src/Shop.Application/Common/Entity.cs:12
       └─ IReturnRepository.SaveAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:47
          └─ MediatorExtensions.DispatchDomainEventsAsync  src/Shop.Application/Common/Entity.cs:20
-            ├─ Entity.DomainEvents [get]  src/Shop.Application/Common/Entity.cs:10
             ├─ Entity.ClearDomainEvents  src/Shop.Application/Common/Entity.cs:14
             └─ IPublisher.Publish(INotification) ⇒ ReturnApprovedDomainEvent (created along this path; medium confidence)
                └─ ReturnApprovedDomainEvent ⇒ RefundOnReturnApprovedHandler.Handle (published dynamically via IPublisher.Publish(INotification), raised in ReturnRequest.Approve)  src/Shop.Application/Returns/ReturnEvents.cs:11
-depth 6 · 13 nodes · 11 framework calls hidden (includeExternal=true to list)
+depth 6 (Send/Publish and cross-service hops don't use depth) · 13 nodes · 11 framework calls hidden (includeExternal=true to list) · 1 helper call hidden (getters, static helpers, exception constructors)

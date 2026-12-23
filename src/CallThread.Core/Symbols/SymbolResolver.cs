@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace CallThread.Core.Symbols;
@@ -13,17 +14,42 @@ public sealed record SymbolResolution(IReadOnlyList<ISymbol> Matches, IReadOnlyL
 /// <summary>
 /// Turns what a caller typed into symbols. Accepts documentation IDs
 /// (<c>M:Shop.OrderService.Place(Shop.OrderRequest)</c>), qualified names
-/// (<c>OrderService.Place</c>, <c>Shop.Orders.Order</c>) or simple names.
+/// (<c>OrderService.Place</c>, <c>Shop.Orders.Order</c>), simple names, the locations results print
+/// (<c>src/Shop/OrderService.cs:42</c>: the member declared there or enclosing that line), and names
+/// qualified with a project (<c>Catalog.API: OrderHandler.Handle</c>, <c>Catalog.API OrderHandler.Handle</c>,
+/// <c>Catalog.API.OrderHandler.Handle</c>) for types declared once per service.
 /// </summary>
 public static partial class SymbolResolver
 {
     [GeneratedRegex(@"^[TMPFEN]:\S")]
     private static partial Regex DocIdPrefix();
 
+    [GeneratedRegex(@"^(?<path>[^\s:][^:]*?\.(?:cs|razor|cshtml)):(?<line>\d+)(?:[-:]\d+)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex PathLine();
+
+    [GeneratedRegex(@"^(?<project>[A-Za-z_][\w.\-]*)(?::\s*|\s+)(?<rest>\S.*)$")]
+    private static partial Regex ProjectPrefix();
+
     public static async Task<SymbolResolution> ResolveAsync(SolutionView view, string input, CancellationToken ct)
     {
         input = input.Trim();
         if (input.Length == 0) return new([], []);
+
+        // "src/Orders/OrderService.cs:42", the location format every result prints.
+        if (PathLine().Match(input) is { Success: true } location)
+        {
+            var atLine = await ResolveLocationAsync(view, location.Groups["path"].Value, int.Parse(location.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture), ct)
+                .ConfigureAwait(false);
+            return atLine is null ? new([], []) : new([atLine], []);
+        }
+
+        // "Catalog.API: OrderHandler.Handle" or "Catalog.API OrderHandler.Handle": only that project's symbols.
+        if (!DocIdPrefix().IsMatch(input) && ProjectPrefix().Match(input) is { Success: true } prefixed
+            && view.FindProject(prefixed.Groups["project"].Value) is { } scope)
+        {
+            var inner = await ResolveAsync(view, prefixed.Groups["rest"].Value, ct).ConfigureAwait(false);
+            return InProject(view, inner, scope);
+        }
 
         if (DocIdPrefix().IsMatch(input))
         {
@@ -51,9 +77,29 @@ public static partial class SymbolResolver
         if (exact.Count > 0)
             return new(Order(exact), []);
 
+        if (qualifier.Length > 0)
+        {
+            // "Catalog.API.OrderHandler.Handle": the leading segments name a project, not a namespace.
+            for (var k = qualifier.Length - 1; k >= 1; k--)
+            {
+                if (view.FindProject(string.Join('.', qualifier[..k])) is not { } project) continue;
+                var rest = string.Join('.', qualifier[k..]) + "." + name + (paramHint is null ? "" : $"({paramHint})");
+                var scoped = InProject(view, await ResolveAsync(view, rest, ct).ConfigureAwait(false), project);
+                if (scoped.Matches.Count > 0) return scoped;
+            }
+
+            // "Catalog.OrderHandler.Handle" where the namespace is eShop.Catalog.API.EventHandling: the type must
+            // match exactly; the other segments only need to appear, in order, in its namespace.
+            var loose = await FindByNameAsync(view, name, [], ignoreCase: false, ct).ConfigureAwait(false);
+            loose = loose.Where(s => LooseQualifierMatches(s, qualifier)).ToList();
+            if (loose.Count > 0) return new(Order(loose), []);
+        }
+
         var fuzzy = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(view.Solution, name, SymbolFilter.TypeAndMember, ct)
             .ConfigureAwait(false);
-        var suggestions = Dedupe(fuzzy);
+        var razorNames = await view.RazorDeclarationsAsync(n => n.Contains(name, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, ct)
+            .ConfigureAwait(false);
+        var suggestions = Dedupe(fuzzy.Concat(razorNames));
         if (suggestions.Count == 0)
         {
             // Typos: "OrderServce" → names within a small edit distance.
@@ -64,6 +110,114 @@ public static partial class SymbolResolver
         }
 
         return new([], Order(suggestions).Take(8).ToList());
+    }
+
+    /// <summary>The matches declared in <paramref name="project"/> (suggestions are kept for a "similar" hint).</summary>
+    private static SymbolResolution InProject(SolutionView view, SymbolResolution resolution, Project project)
+    {
+        var name = SolutionView.DisplayName(project);
+        bool In(ISymbol s) => s.Locations.Any(l => l.IsInSource && view.ProjectOf(l) is { } p
+            && string.Equals(SolutionView.DisplayName(p), name, StringComparison.OrdinalIgnoreCase));
+        return new(resolution.Matches.Where(In).ToList(), resolution.Suggestions.Where(In).ToList());
+    }
+
+    /// <summary>
+    /// The containing type's name equals the last qualifier segment, and the other segments appear in
+    /// order among the namespace segments (case-insensitive).
+    /// </summary>
+    private static bool LooseQualifierMatches(ISymbol symbol, string[] qualifier)
+    {
+        if (symbol.ContainingType is not { } type) return false;
+        if (!string.Equals(type.Name, StripGenerics(qualifier[^1]), StringComparison.Ordinal)) return false;
+        var namespaces = (type.ContainingNamespace?.ToDisplayString() ?? "").Split('.');
+        var i = 0;
+        foreach (var segment in qualifier[..^1])
+        {
+            while (i < namespaces.Length && !string.Equals(namespaces[i], segment, StringComparison.OrdinalIgnoreCase)) i++;
+            if (i == namespaces.Length) return false;
+            i++;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The member declared on (or enclosing) a 1-based line of a source file, given as printed in results
+    /// (relative to the solution folder) or as an absolute path.
+    /// </summary>
+    public static async Task<ISymbol?> ResolveLocationAsync(SolutionView view, string path, int line, CancellationToken ct)
+    {
+        var wanted = path.Replace('\\', '/').TrimStart('.', '/');
+        if (RazorMap.IsRazorFile(path)) return await ResolveRazorLocationAsync(view, wanted, line, ct).ConfigureAwait(false);
+        var document = view.PrimaryProjects.SelectMany(p => p.Documents)
+            .FirstOrDefault(d => d.FilePath is { } f && (string.Equals(view.RelativePath(f), wanted, StringComparison.OrdinalIgnoreCase)
+                || f.Replace('\\', '/').EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(f, path, StringComparison.OrdinalIgnoreCase)));
+        if (document is null) return null;
+
+        var text = await document.GetTextAsync(ct).ConfigureAwait(false);
+        if (line < 1 || line > text.Lines.Count) return null;
+        var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+        var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+        if (root is null || model is null) return null;
+
+        var textLine = text.Lines[line - 1];
+        var position = textLine.Start;
+        while (position < textLine.End && char.IsWhiteSpace(text[position])) position++;
+        var token = root.FindToken(position);
+
+        foreach (var node in token.Parent?.AncestorsAndSelf() ?? [])
+        {
+            var declared = node switch
+            {
+                BaseFieldDeclarationSyntax field => field.Declaration.Variables.Count > 0 ? model.GetDeclaredSymbol(field.Declaration.Variables[0], ct) : null,
+                VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax } variable => model.GetDeclaredSymbol(variable, ct),
+                BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax or BaseTypeDeclarationSyntax
+                    or DelegateDeclarationSyntax or EnumMemberDeclarationSyntax => model.GetDeclaredSymbol(node, ct),
+                _ => null,
+            };
+            if (declared is not null) return declared;
+        }
+
+        return null;
+    }
+
+    /// <summary>The member written on (or around) a line of a .razor/.cshtml file; its component for markup lines.</summary>
+    private static async Task<ISymbol?> ResolveRazorLocationAsync(SolutionView view, string wanted, int line, CancellationToken ct)
+    {
+        foreach (var (document, razorPath) in await view.RazorDocumentsAsync(ct).ConfigureAwait(false))
+        {
+            if (!("/" + view.RelativePath(razorPath)).EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase)
+                && !razorPath.Replace('\\', '/').EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+            var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+            if (root is null || model is null) return null;
+
+            ISymbol? component = null;
+            foreach (var node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
+            {
+                if (node is BaseNamespaceDeclarationSyntax || RazorMap.Map(DeclarationLocation(node)) is null) continue;
+                if (node is BaseTypeDeclarationSyntax && component is null)
+                {
+                    component = model.GetDeclaredSymbol(node, ct);
+                    continue;
+                }
+
+                var (_, start, end) = SolutionView.LineRange(node);
+                if (line < start || line > end) continue;
+                return node is BaseFieldDeclarationSyntax field
+                    ? model.GetDeclaredSymbol(field.Declaration.Variables[0], ct)
+                    : model.GetDeclaredSymbol(node, ct);
+            }
+
+            return component;
+        }
+
+        return null;
+
+        static Location DeclarationLocation(MemberDeclarationSyntax node)
+            => node is BaseTypeDeclarationSyntax type ? type.Identifier.GetLocation() : node.GetLocation();
     }
 
     /// <summary>Exact documentation ID lookup across all compilations; prefers the definition in source.</summary>
@@ -90,7 +244,11 @@ public static partial class SymbolResolver
         var found = await SymbolFinder.FindSourceDeclarationsAsync(view.Solution, name, ignoreCase, SymbolFilter.TypeAndMember, ct)
             .ConfigureAwait(false);
         var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return Dedupe(found.Where(s => QualifierMatches(s, qualifier, comparison)));
+        var matches = Dedupe(found.Where(s => QualifierMatches(s, qualifier, comparison)));
+        if (matches.Count > 0) return matches;
+
+        var razor = await view.RazorDeclarationsAsync(n => string.Equals(n, name, comparison), SymbolFilter.TypeAndMember, ct).ConfigureAwait(false);
+        return Dedupe(razor.Where(s => QualifierMatches(s, qualifier, comparison)));
     }
 
     /// <summary>True when the symbol's containers end with the given qualifier segments ("Orders.OrderService").</summary>

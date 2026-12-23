@@ -101,7 +101,7 @@ public sealed partial class CodeQueries
             var id = SymbolText.Id(site.Caller) + (site.AsHandler is null ? "" : "|" + SymbolText.Id(site.AsHandler.Handler));
             var text = $"{(site.AsHandler is null ? CallerName(site.Caller) : site.AsHandler.Display)}  {state.View.Format(location)}";
             if (site.Locations.Count > 1)
-                text += string.Concat(site.Locations.Skip(1).Select(l => "," + (l.GetLineSpan().StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture)));
+                text += string.Concat(site.Locations.Skip(1).Select(l => "," + SolutionView.Position(l).Line.ToString(CultureInfo.InvariantCulture)));
             if (site.Via is not null) text += $"  via {site.Via}";
             if (project is not null && state.View.IsTestProject(project)) text += " [test]";
 

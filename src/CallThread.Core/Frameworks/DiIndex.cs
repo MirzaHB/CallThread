@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -38,7 +37,7 @@ public sealed class DiIndex
     private const string ServiceCollectionName = "Microsoft.Extensions.DependencyInjection.IServiceCollection";
     private const string ServiceDescriptorName = "Microsoft.Extensions.DependencyInjection.ServiceDescriptor";
 
-    private static readonly ConditionalWeakTable<Solution, Task<DiIndex>> Cache = new();
+    private static readonly SnapshotCache<DiIndex> Cache = new();
 
     private DiIndex(IReadOnlyList<DiRegistration> all) => All = all;
 
@@ -47,8 +46,7 @@ public sealed class DiIndex
 
     /// <summary>Returns the index for the view's solution snapshot, building it on first use.</summary>
     public static Task<DiIndex> GetAsync(SolutionView view, CancellationToken ct)
-        => Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None), CancellationToken.None))
-            .WaitAsync(ct);
+        => Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
 
     /// <summary>
     /// Registrations that satisfy <paramref name="service"/>, in registration order. A closed generic

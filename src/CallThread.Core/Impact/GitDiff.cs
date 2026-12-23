@@ -32,7 +32,16 @@ public static partial class GitDiff
         try
         {
             var (code, stdout, _) = await RunAsync(directory, ["rev-parse", "--show-toplevel"], ct).ConfigureAwait(false);
-            return code == 0 ? Path.GetFullPath(stdout.Trim()) : null;
+            if (code != 0) return null;
+
+            // Git resolves symlinks (macOS: /var → /private/var), but the solution's paths keep the spelling it
+            // was opened with. Use the root as seen from there, or no changed file would match a document.
+            for (var dir = Path.GetFullPath(directory); dir is not null; dir = Path.GetDirectoryName(dir))
+            {
+                if (Path.Exists(Path.Combine(dir, ".git"))) return dir;
+            }
+
+            return Path.GetFullPath(stdout.Trim());
         }
         catch (GitException)
         {

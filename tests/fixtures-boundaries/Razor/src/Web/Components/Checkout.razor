@@ -1,0 +1,17 @@
+@page "/checkout"
+@inject ICartService Cart
+
+<EditForm Model="this" FormName="checkout" OnSubmit="HandleSubmitAsync">
+    <CartSummary Buyer="@buyer" />
+    <button type="submit">Place order</button>
+</EditForm>
+
+@code {
+    private string buyer = "someone";
+    private Order? placed;
+
+    private async Task HandleSubmitAsync()
+    {
+        placed = await Cart.CheckoutAsync(buyer);
+    }
+}

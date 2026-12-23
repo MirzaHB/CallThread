@@ -11,6 +11,19 @@ public sealed class FlowQueryTests(SampleShopFixture fixture)
         => Snapshot.Match(await fixture.Queries.TraceFlowAsync("POST /api/orders", ct: _ct));
 
     [Fact]
+    public async Task TraceFlow_HidesGettersButIncludeExternalShowsThem()
+    {
+        var plain = await fixture.Queries.TraceFlowAsync("POST /api/orders", ct: _ct);
+        Assert.DoesNotContain("Order.Subtotal [get]", plain, StringComparison.Ordinal);
+        Assert.Contains("helper calls hidden (getters, static helpers, exception constructors)", plain, StringComparison.Ordinal);
+        // A static factory outside helper/extension classes carries a decision and stays visible.
+        Assert.Contains("DiscountPolicies.FromCode", plain, StringComparison.Ordinal);
+
+        var all = await fixture.Queries.TraceFlowAsync("POST /api/orders", includeExternal: true, ct: _ct);
+        Assert.Contains("Order.Subtotal [get]", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TraceFlow_FromConcreteUrl()
         => Snapshot.Match(await fixture.Queries.TraceFlowAsync("GET /api/orders/3f2c9a", ct: _ct));
 

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Symbols;
@@ -14,13 +13,12 @@ namespace CallThread.Core.Frameworks.Boundaries;
 /// </summary>
 public sealed class GrpcBoundary : IFlowBoundary
 {
-    private static readonly ConditionalWeakTable<Solution, Task<GrpcIndex>> Cache = new();
+    private static readonly SnapshotCache<GrpcIndex> Cache = new();
 
     public async Task<IFlowBoundaryResolver> CreateAsync(FlowBoundaryContext context, CancellationToken ct)
     {
         var view = context.View;
-        var index = await Cache.GetValue(view.Solution, _ => Task.Run(() => GrpcIndex.BuildAsync(view, CancellationToken.None)))
-            .WaitAsync(ct).ConfigureAwait(false);
+        var index = await Cache.GetAsync(view.Solution, () => GrpcIndex.BuildAsync(view, CancellationToken.None), ct).ConfigureAwait(false);
         return new Resolver(view, index);
     }
 

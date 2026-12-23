@@ -18,7 +18,12 @@ public sealed partial class CodeQueries
         bool Candidate,
         string Code);
 
-    /// <summary>Where a symbol is used, grouped by project and file, with the enclosing member of each use.</summary>
+    /// <summary>
+    /// Where a symbol is used, grouped by project and file, with the enclosing member of each use. With
+    /// <paramref name="newName"/> (a planned rename) it also lists what the compiler can't see: mentions in
+    /// strings and comments, members renamed with it, and existing members with the new name. When some
+    /// projects are skipped for this platform, says whether their files mention the symbol.
+    /// </summary>
     public Task<string> FindReferencesAsync(
         string symbol,
         bool includeTests = false,
@@ -26,11 +31,12 @@ public sealed partial class CodeQueries
         bool showCode = false,
         int limit = 200,
         bool compact = false,
+        string? newName = null,
         CancellationToken ct = default) => Guard(async () =>
     {
         var view = await ViewAsync(ct).ConfigureAwait(false);
         var (target, problem, several) = await ResolveForAnswerAsync(view, symbol, ct).ConfigureAwait(false);
-        if (several is not null) return await AnswerEachAsync(symbol, several, id => FindReferencesAsync(id, includeTests, project, showCode, limit, compact, ct)).ConfigureAwait(false);
+        if (several is not null) return await AnswerEachAsync(symbol, several, id => FindReferencesAsync(id, includeTests, project, showCode, limit, compact, newName, ct)).ConfigureAwait(false);
         if (target is null) return problem!;
 
         Project? projectFilter = null;
@@ -46,6 +52,7 @@ public sealed partial class CodeQueries
 
         // Keyed by file + position: multi-targeted projects and cascaded definitions can report the same spot twice.
         var hits = new Dictionary<(string Path, int Start), ReferenceHit>();
+        var generated = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         foreach (var referenced in found)
         {
             var via = IsPartOf(referenced.Definition, target, targetId) ? null : SymbolText.MemberName(referenced.Definition);
@@ -57,8 +64,31 @@ public sealed partial class CodeQueries
                 if (projectFilter is not null && !name.Equals(SolutionView.DisplayName(projectFilter), StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var path = view.RelativePath(document.FilePath);
+                var (sourcePath, sourceLine) = SolutionView.Position(location.Location);
                 var start = location.Location.SourceSpan.Start;
+                if (SolutionView.IsGenerated(location.Location))
+                {
+                    // <CartSummary/> compiles to scaffolding with no line of its own: point at the tag instead.
+                    if (referenced.Definition is INamedTypeSymbol component && location.Location.SourceTree is { } output
+                        && RazorMap.SourcePath(output) is { } razorPath && await view.RazorTextAsync(razorPath, ct).ConfigureAwait(false) is { } razor)
+                    {
+                        foreach (var tagLine in RazorMap.TagLines(razor.ToString(), component.Name))
+                        {
+                            hits.TryAdd((view.RelativePath(razorPath), -tagLine), new ReferenceHit(
+                                name, view.IsTestProject(document.Project), view.RelativePath(razorPath), tagLine, tagLine, "(markup)", via, false,
+                                showCode ? Shorten(razor.Lines[tagLine - 1].ToString()) : ""));
+                        }
+
+                        continue;
+                    }
+
+                    if (!generated.TryGetValue(document.FilePath ?? document.Name, out var spots))
+                        generated[document.FilePath ?? document.Name] = spots = [];
+                    spots.Add(start);
+                    continue;
+                }
+
+                var path = view.RelativePath(sourcePath);
                 if (hits.TryGetValue((path, start), out var existing) && existing.Via is null) continue;
 
                 var lineSpan = location.Location.GetLineSpan();
@@ -66,15 +96,14 @@ public sealed partial class CodeQueries
                 if (showCode && location.Location.SourceTree is { } tree)
                 {
                     var text = await tree.GetTextAsync(ct).ConfigureAwait(false);
-                    code = text.Lines[lineSpan.StartLinePosition.Line].ToString().Trim();
-                    if (code.Length > 120) code = code[..117] + "...";
+                    code = Shorten(text.Lines[lineSpan.StartLinePosition.Line].ToString());
                 }
 
                 hits[(path, start)] = new ReferenceHit(
                     name,
                     view.IsTestProject(document.Project),
                     path,
-                    lineSpan.StartLinePosition.Line + 1,
+                    sourceLine,
                     start,
                     await ContainerNameAsync(document, location.Location, ct).ConfigureAwait(false),
                     via,
@@ -89,6 +118,8 @@ public sealed partial class CodeQueries
         if (all.Count == 0)
         {
             o.Line($"{targetId} — no references found{(projectFilter is null ? "" : $" in {SolutionView.DisplayName(projectFilter)}")}.");
+            AppendGenerated();
+            await AppendTextChecksAsync().ConfigureAwait(false);
             return o.Render();
         }
 
@@ -198,7 +229,34 @@ public sealed partial class CodeQueries
         foreach (var block in hidden)
             o.Line($"{block.Name} [test] ({block.Count}) hidden; pass includeTests=true to list.");
 
+        AppendGenerated();
+        await AppendTextChecksAsync().ConfigureAwait(false);
         return o.Render("Narrow with project= or raise maxOutput.");
+
+        static string Shorten(string line)
+        {
+            line = line.Trim();
+            return line.Length > 120 ? line[..117] + "..." : line;
+        }
+
+        void AppendGenerated()
+        {
+            if (generated.Count > 0)
+                o.Line($"+ {Output.Plural(generated.Values.Sum(s => s.Count), "ref")} in {Output.Plural(generated.Count, "generated file")} (rebuilt by tools; not listed)");
+        }
+
+        async Task AppendTextChecksAsync()
+        {
+            if (!string.IsNullOrWhiteSpace(newName))
+            {
+                var referenced = hits.Keys.ToHashSet();
+                foreach (var line in await RenameCheckLinesAsync(view, target, newName.Trim(), referenced, includeTests, ct).ConfigureAwait(false))
+                    o.Line(line);
+            }
+
+            if (projectFilter is null && await SkippedProjectMentionsAsync(view, target, ct).ConfigureAwait(false) is { } skippedLine)
+                o.Line(skippedLine);
+        }
     });
 
     /// <summary>True when a cascaded definition is just another face of the target (its constructor or accessor).</summary>

@@ -23,6 +23,16 @@ public sealed class MessagingFlowTests(SampleShopFixture fixture)
         => Snapshot.Match(await fixture.Queries.TraceFlowAsync("IdentifiedCommand", depth: 2, ct: _ct));
 
     [Fact]
+    public async Task TraceFlow_VirtualCallOnThis_UsesTheHandlersOverride()
+    {
+        // Handle is inherited from IdentifiedCommandHandler<T, R>; CreateResultForDuplicateRequest() is virtual
+        // and called on `this`, so for the approve handler it runs that class's override.
+        var text = await fixture.Queries.TraceFlowAsync("PUT /api/returns/{id}/approve", depth: 6, ct: _ct);
+        Assert.Contains("IdentifiedCommandHandler<T, R>.CreateResultForDuplicateRequest ⇒ ApproveReturnIdentifiedCommandHandler (receiver is ApproveReturnIdentifiedCommandHandler)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("candidates:", text.Split('\n').Where(l => l.Contains("CreateResultForDuplicateRequest", StringComparison.Ordinal)).DefaultIfEmpty("").First(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MessageHandlers_DomainEventRaisedAndPublishedDynamically()
         => Snapshot.Match(await fixture.Queries.MessageHandlersAsync("ReturnApprovedDomainEvent", ct: _ct));
 

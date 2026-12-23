@@ -31,7 +31,7 @@ public sealed class CancelReturnCommandHandler(IReturnRepository returns) : IReq
     }
 }
 
-public sealed class ApproveReturnIdentifiedCommandHandler(ISender sender, IRequestLog log)
+public sealed partial class ApproveReturnIdentifiedCommandHandler(ISender sender, IRequestLog log)
     : IdentifiedCommandHandler<ApproveReturnCommand, bool>(sender, log);
 
 public sealed class CancelReturnIdentifiedCommandHandler(ISender sender, IRequestLog log)

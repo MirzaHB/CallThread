@@ -9,7 +9,7 @@ public sealed class SymbolTools(CodeQueries queries)
 {
     [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "find_symbol", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Where is X defined? Declarations by name (exact, prefix, substring, camel-hump 'OrdSvc'): kind, id, path:line. Use instead of grep/glob for a type or member.")]
+    [Description("Where is X defined? Declarations by exact, prefix, substring or camel-hump ('OrdSvc') name, with id and path:line. Use instead of grep/glob.")]
     public Task<string> FindSymbol(
         [Description("Name or part of it; may be qualified ('OrderService.Place').")] string query,
         [Description("class, interface, struct, record, enum, delegate, type, method, property, field, event or ctor.")] string? kind = null,
@@ -35,9 +35,9 @@ public sealed class SymbolTools(CodeQueries queries)
 
     [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "get_source", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Source of types or members only (all partial parts). Pass every symbol you need in one call, comma-separated. Use instead of reading whole files.")]
+    [Description("Source of members or types (all partial parts). Pass every symbol you need in one call, comma-separated. Use instead of reading whole files.")]
     public Task<string> GetSource(
-        [Description("Name (OrderService.PlaceAsync) or id; several comma-separated.")] string symbol,
+        [Description("Names, ids or path:line; several comma-separated.")] string symbol,
         [Description("Total across all symbols.")] int maxLines = 150,
         [Description("Also show the containing type's fields, properties and constructors.")] bool context = false,
         CancellationToken cancellationToken = default)

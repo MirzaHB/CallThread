@@ -58,7 +58,7 @@ public sealed partial class CodeQueries
         var location = symbol.Locations.Where(l => l.IsInSource).OrderBy(SolutionView.IsGenerated).FirstOrDefault();
         if (location is null) return ("[metadata]", null, "", formatted);
 
-        var path = view.RelativePath(location.SourceTree?.FilePath);
+        var path = view.RelativePath(SolutionView.Position(location).Path);
         var slash = path.LastIndexOf('/');
         var folder = slash >= 0 ? path[..(slash + 1)] : "./";
         var rest = formatted.StartsWith(folder, StringComparison.Ordinal) ? formatted[folder.Length..] : formatted;

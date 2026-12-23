@@ -308,6 +308,15 @@ public sealed partial class WorkspaceHost : IDisposable
             int edited = 0, added = 0, removed = 0;
             foreach (var path in paths.Order(StringComparer.Ordinal))
             {
+                if (Symbols.RazorMap.IsRazorFile(path))
+                {
+                    var (next, change) = await ApplyRazorChangeAsync(solution, path, ct).ConfigureAwait(false);
+                    solution = next;
+                    if (change == RazorChange.Edited) edited++;
+                    else if (change == RazorChange.Removed) removed++;
+                    continue;
+                }
+
                 var ids = solution.GetDocumentIdsWithFilePath(path);
                 if (!File.Exists(path))
                 {
@@ -354,6 +363,49 @@ public sealed partial class WorkspaceHost : IDisposable
         {
             _updateLock.Release();
         }
+    }
+
+    private enum RazorChange
+    {
+        None,
+        Edited,
+        Removed,
+    }
+
+    /// <summary>
+    /// .razor/.cshtml files are inputs of the Razor source generator: updating their text regenerates the C#.
+    /// A new one needs MSBuild metadata to be compiled, so it triggers a re-evaluation instead.
+    /// </summary>
+    private async Task<(Solution Solution, RazorChange Change)> ApplyRazorChangeAsync(Solution solution, string path, CancellationToken ct)
+    {
+        var ids = solution.Projects.SelectMany(p => p.AdditionalDocuments)
+            .Where(d => WorkspaceWatcher.PathComparer.Equals(d.FilePath, path))
+            .Select(d => d.Id)
+            .ToList();
+        if (!File.Exists(path))
+        {
+            foreach (var id in ids) solution = solution.RemoveAdditionalDocument(id);
+            return (solution, ids.Count > 0 ? RazorChange.Removed : RazorChange.None);
+        }
+
+        if (ids.Count == 0)
+        {
+            if (OwningProjects(solution, path).Any(p => p.AdditionalDocuments.Any(d => Symbols.RazorMap.IsRazorFile(d.FilePath)))) ScheduleReload();
+            return (solution, RazorChange.None);
+        }
+
+        var text = await ReadTextAsync(path, ct).ConfigureAwait(false);
+        if (text is null) return (solution, RazorChange.None);
+        var change = RazorChange.None;
+        foreach (var id in ids)
+        {
+            var current = await solution.GetAdditionalDocument(id)!.GetTextAsync(ct).ConfigureAwait(false);
+            if (current.ContentEquals(text)) continue;
+            solution = solution.WithAdditionalDocumentText(id, text, PreservationMode.PreserveIdentity);
+            change = RazorChange.Edited;
+        }
+
+        return (solution, change);
     }
 
     private static string Describe(int edited, int added, int removed)
@@ -449,7 +501,7 @@ public sealed partial class WorkspaceHost : IDisposable
 
         var changed = new HashSet<string>(WorkspaceWatcher.PathComparer);
         var known = new HashSet<string>(WorkspaceWatcher.PathComparer);
-        foreach (var document in solution.Projects.SelectMany(p => p.Documents))
+        foreach (var document in solution.Projects.SelectMany(p => p.Documents.Concat(p.AdditionalDocuments.Where(d => Symbols.RazorMap.IsRazorFile(d.FilePath)))))
         {
             if (document.FilePath is not { } path || WorkspaceWatcher.IsIgnored(path, RootDirectory)) continue;
             known.Add(path);

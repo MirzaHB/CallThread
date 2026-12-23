@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -25,7 +24,7 @@ public sealed record EventSubscription(IEventSymbol Event, DelegateHandler Handl
 /// <summary>Every <c>+=</c>/<c>-=</c> on an event in the solution, built once per <see cref="Solution"/> snapshot.</summary>
 public sealed class EventIndex
 {
-    private static readonly ConditionalWeakTable<Solution, Task<EventIndex>> Cache = new();
+    private static readonly SnapshotCache<EventIndex> Cache = new();
 
     private readonly Dictionary<string, List<EventSubscription>> _byEvent;
 
@@ -39,8 +38,7 @@ public sealed class EventIndex
     public IReadOnlyList<EventSubscription> All { get; }
 
     public static Task<EventIndex> GetAsync(SolutionView view, CancellationToken ct)
-        => Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None), CancellationToken.None))
-            .WaitAsync(ct);
+        => Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
 
     /// <summary>Subscriptions (and removals) of an event, matched across projects by its id.</summary>
     public IReadOnlyList<EventSubscription> ForEvent(IEventSymbol e)

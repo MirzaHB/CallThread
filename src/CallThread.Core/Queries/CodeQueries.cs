@@ -124,7 +124,7 @@ public sealed partial class CodeQueries(WorkspaceHost host)
     {
         try
         {
-            var result = await query().ConfigureAwait(false);
+            var result = await StorageRetry.RunAsync(query).ConfigureAwait(false);
             if (_view is not { } view || ProjectHealth.Warning(view, host.LoadMessages) is not { } warning) return result;
 
             // A mostly unrestored solution makes most answers wrong, so say it every time. When only a few

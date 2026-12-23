@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -47,7 +46,7 @@ public sealed class MessageHandlerIndex
 {
     private const string MediatRNamespace = "MediatR";
 
-    private static readonly ConditionalWeakTable<Solution, Task<MessageHandlerIndex>> Cache = new();
+    private static readonly SnapshotCache<MessageHandlerIndex> Cache = new();
 
     private MessageHandlerIndex(IReadOnlyList<MessageHandler> handlers, IReadOnlyList<MessageDispatch> dispatches, IReadOnlyList<MessageCreation> creations)
     {
@@ -66,8 +65,7 @@ public sealed class MessageHandlerIndex
     public IReadOnlyList<MessageCreation> Creations { get; }
 
     public static Task<MessageHandlerIndex> GetAsync(SolutionView view, CancellationToken ct)
-        => Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None), CancellationToken.None))
-            .WaitAsync(ct);
+        => Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
 
     /// <summary>Handlers for a message type (by identity across projects).</summary>
     public IReadOnlyList<MessageHandler> ForMessage(ITypeSymbol message)

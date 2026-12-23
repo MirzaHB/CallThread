@@ -29,41 +29,45 @@ public sealed partial class CodeQueries
 
         foreach (var name in names)
         {
-            ISymbol? target;
-            if (batch)
+            var resolution = await SymbolResolver.ResolveAsync(view, name, ct).ConfigureAwait(false);
+            IReadOnlyList<ISymbol> targets;
+            if (resolution.IsUnique)
             {
-                var resolution = await SymbolResolver.ResolveAsync(view, name, ct).ConfigureAwait(false);
-                if (!resolution.IsUnique)
-                {
-                    o.Line(OneLineProblem(name, resolution));
-                    continue;
-                }
-
-                target = resolution.Matches[0];
+                targets = [resolution.Matches[0]];
+            }
+            else if (resolution.Matches.Count is > 1 and <= AnswerTogether)
+            {
+                // A name declared once per service (eShop's per-service event handlers): show each instead of asking.
+                o.Line($"// '{name}' matches {resolution.Matches.Count} symbols; showing each.");
+                targets = resolution.Matches;
             }
             else
             {
-                (target, var problem) = await ResolveOneAsync(view, name, ct).ConfigureAwait(false);
-                if (target is null) return problem!;
-            }
-
-            if (!printedTargets.Add(SymbolText.Id(target))) continue;
-
-            if (target.DeclaringSyntaxReferences.Length == 0)
-            {
-                var note = $"{SymbolText.Id(target)} has no source in the solution ({view.Format(target)}). Use describe_symbol for its signature.";
-                if (!batch) return note;
-                o.Line("// " + note);
+                if (!batch) return Describe(view, name, resolution).Problem!;
+                o.Line(OneLineProblem(name, resolution));
                 continue;
             }
 
-            if (context && target is not INamedTypeSymbol && target.ContainingType is { } owner
-                && contextShown.Add(SymbolText.Id(owner)))
+            foreach (var target in targets)
             {
-                remaining = await WriteTypeContextAsync(view, o, owner, remaining, maxLines, ct).ConfigureAwait(false);
-            }
+                if (!printedTargets.Add(SymbolText.Id(target))) continue;
 
-            remaining = await WriteSourceAsync(view, o, target, remaining, maxLines, ct).ConfigureAwait(false);
+                if (target.DeclaringSyntaxReferences.Length == 0)
+                {
+                    var note = $"{SymbolText.Id(target)} has no source in the solution ({view.Format(target)}). Use describe_symbol for its signature.";
+                    if (!batch && targets.Count == 1) return note;
+                    o.Line("// " + note);
+                    continue;
+                }
+
+                if (context && target is not INamedTypeSymbol && target.ContainingType is { } owner
+                    && contextShown.Add(SymbolText.Id(owner)))
+                {
+                    remaining = await WriteTypeContextAsync(view, o, owner, remaining, maxLines, ct).ConfigureAwait(false);
+                }
+
+                remaining = await WriteSourceAsync(view, o, target, remaining, maxLines, ct).ConfigureAwait(false);
+            }
         }
 
         return o.Render("Raise maxLines or request a single member.");
@@ -77,6 +81,15 @@ public sealed partial class CodeQueries
             var node = await reference.GetSyntaxAsync(ct).ConfigureAwait(false);
             if (node is VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax field })
                 node = field;
+
+            // A component's class is scaffolding: show the .razor file itself.
+            if (node is BaseTypeDeclarationSyntax && RazorMap.SourcePath(node.SyntaxTree) is { } razorPath
+                && await view.RazorTextAsync(razorPath, ct).ConfigureAwait(false) is { } razorText)
+            {
+                o.Line($"// {view.RelativePath(razorPath)}:1-{razorText.Lines.Count}");
+                remaining = WriteLines(o, razorText.Lines.Select(l => l.ToString().TrimEnd()).ToList(), remaining, maxLines);
+                continue;
+            }
 
             var (header, lines) = await SourceLinesAsync(view, node, ct).ConfigureAwait(false);
             o.Line(header);
@@ -133,7 +146,8 @@ public sealed partial class CodeQueries
         var lines = Enumerable.Range(span.StartLinePosition.Line, end - start + 1)
             .Select(i => text.Lines[i].ToString())
             .ToList();
-        return ($"// {view.RelativePath(span.Path)}:{start}-{end}", Dedent(lines));
+        var (path, first, last) = SolutionView.LineRange(node);
+        return ($"// {view.RelativePath(path)}:{first}-{last}", Dedent(lines));
     }
 
     private static int WriteLines(Output o, List<string> lines, int remaining, int maxLines)

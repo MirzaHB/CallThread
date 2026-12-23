@@ -47,6 +47,11 @@ public sealed partial class CodeQueries
             ? await FindConstructorsAsync(view, name, ct).ConfigureAwait(false)
             : await SymbolFinder.FindSourceDeclarationsWithPatternAsync(view.Solution, name, filter, ct).ConfigureAwait(false);
 
+        if (kind != "ctor")
+        {
+            found = found.Concat(await view.RazorDeclarationsAsync(n => n.Contains(name, StringComparison.OrdinalIgnoreCase), filter, ct).ConfigureAwait(false));
+        }
+
         var matches = SymbolResolver.Dedupe(found)
             .Where(s => kind is null || KindMatches(s, kind))
             .Where(s => qualifier is null || ContainerPath(s).Contains(qualifier, StringComparison.OrdinalIgnoreCase))
@@ -246,10 +251,10 @@ public sealed partial class CodeQueries
             }
             else
             {
-                var line = location.GetLineSpan().StartLinePosition.Line + 1;
+                var (path, line) = SolutionView.Position(location);
                 where = location.SourceTree?.FilePath == primaryFile
                     ? $":{line}".PadRight(5)
-                    : $"{Path.GetFileName(location.SourceTree?.FilePath)}:{line}";
+                    : $"{Path.GetFileName(path)}:{line}";
             }
 
             o.Line($"  {where} {MemberDeclaration(member)}");
@@ -372,7 +377,7 @@ public sealed partial class CodeQueries
     }
 
     private static string LineOf(SyntaxNode node)
-        => (node.GetLocation().GetLineSpan().StartLinePosition.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(4);
+        => SolutionView.Position(node is BaseTypeDeclarationSyntax type ? type.Identifier.GetLocation() : node.GetLocation()).Line.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(4);
 
     private static string Indent(int depth) => new(' ', depth * 2);
 

@@ -60,6 +60,9 @@ public sealed class PlatformHealthTests
             var refs = await queries.FindReferencesAsync("Greeter.Hello", ct: _ct);
             Assert.StartsWith("⚠ 1 of 3 projects have unresolved references (Core); run `dotnet restore`.", refs, StringComparison.Ordinal);
             Assert.Contains("⚠ 2 projects skipped (Windows-only on this OS: Desktop; needs the android workload: Mobile)", refs, StringComparison.Ordinal);
+            // Skipped projects aren't analysed, so say whether their files mention the symbol at all.
+            Assert.Contains("Skipped projects (Desktop, Mobile) are not analysed; 2 files mention Greeter and Hello by name: ", refs, StringComparison.Ordinal);
+            Assert.Contains("src/Desktop/MainForm.cs:7", refs, StringComparison.Ordinal);
         }
         finally
         {

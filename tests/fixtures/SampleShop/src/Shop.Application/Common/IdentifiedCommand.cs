@@ -30,10 +30,13 @@ public abstract class IdentifiedCommandHandler<T, R>(ISender sender, IRequestLog
     {
         if (log.Exists(message.RequestId))
         {
-            return default!;
+            return CreateResultForDuplicateRequest();
         }
 
         log.Record(message.RequestId);
         return await sender.Send(message.Command, cancellationToken);
     }
+
+    /// <summary>What a duplicate request returns; a handler can override it (eShop's CreateResultForDuplicateRequest).</summary>
+    protected virtual R CreateResultForDuplicateRequest() => default!;
 }

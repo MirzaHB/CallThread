@@ -1,16 +1,20 @@
 IdentifiedCommand (request) ⇒ ApproveReturnIdentifiedCommandHandler, CancelReturnIdentifiedCommandHandler
 ├─ ApproveReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<ApproveReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
 │  ├─ IRequestLog.Exists ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:20
+│  ├─ IdentifiedCommandHandler<T, R>.CreateResultForDuplicateRequest ⇒ ApproveReturnIdentifiedCommandHandler (receiver is ApproveReturnIdentifiedCommandHandler)  src/Shop.Application/Returns/ApproveReturnIdentifiedCommandHandler.Duplicates.cs:6
 │  ├─ IRequestLog.Record ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:22
 │  └─ ISender.Send(ApproveReturnCommand) ⇒ ApproveReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:12
 │     ├─ IReturnRepository.FindAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:44
 │     ├─ ReturnRequest.Approve  src/Shop.Application/Returns/ReturnRequest.cs:15
+│     │  └─ Entity.AddDomainEvent  src/Shop.Application/Common/Entity.cs:12
 │     └─ IReturnRepository.SaveAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:47
 └─ CancelReturnIdentifiedCommandHandler.Handle (inherited from IdentifiedCommandHandler<CancelReturnCommand, bool>)  src/Shop.Application/Common/IdentifiedCommand.cs:29
-   ├─ IRequestLog.Exists ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:20  (see above)
-   ├─ IRequestLog.Record ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:22  (see above)
+   ├─ IRequestLog.Exists ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:20
+   ├─ IdentifiedCommandHandler<T, R>.CreateResultForDuplicateRequest  src/Shop.Application/Common/IdentifiedCommand.cs:41
+   ├─ IRequestLog.Record ⇒ InMemoryRequestLog (only implementation; no DI registration found)  src/Shop.Application/Common/IdentifiedCommand.cs:22
    └─ ISender.Send(CancelReturnCommand) ⇒ CancelReturnCommandHandler.Handle  src/Shop.Application/Returns/ReturnCommands.cs:24
       ├─ IReturnRepository.FindAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:44
       ├─ ReturnRequest.Cancel  src/Shop.Application/Returns/ReturnRequest.cs:21
+      │  └─ Entity.AddDomainEvent  src/Shop.Application/Common/Entity.cs:12
       └─ IReturnRepository.SaveAsync ⇒ InMemoryReturnRepository (only implementation; no DI registration found)  src/Shop.Application/Returns/ReturnCommands.cs:47
-depth 2 · 14 nodes · 2 framework calls hidden (includeExternal=true to list)
+depth 2 (Send/Publish and cross-service hops don't use depth) · 18 nodes · 4 framework calls hidden (includeExternal=true to list) · 1 helper call hidden (getters, static helpers, exception constructors)

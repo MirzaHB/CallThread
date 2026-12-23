@@ -296,7 +296,7 @@ public sealed partial class CodeQueries
             }
 
             // Folder segments of the file (not the file name, which is usually the type name).
-            var path = view.RelativePath(type.Locations.First(l => l.IsInSource).SourceTree?.FilePath);
+            var path = view.RelativePath(SolutionView.Position(type.Locations.First(l => l.IsInSource)).Path);
             var folders = path.Split('/')[..^1];
             return folders.Any(f => f.Equals(_keyword, StringComparison.OrdinalIgnoreCase) || f.Equals(_stem, StringComparison.OrdinalIgnoreCase));
         }

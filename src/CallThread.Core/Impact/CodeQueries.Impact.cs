@@ -17,7 +17,10 @@ public sealed partial class CodeQueries
     /// (callers up to endpoints, message handlers and hosted services) and what they use (callees, DI
     /// resolutions, EF entities). Shaped by the change_impact contract (vscode/CONTRACT.md, schema 1).
     /// </summary>
-    public async Task<ChangeImpactResult> ChangeImpactAsync(ChangeImpactRequest request, CancellationToken ct = default)
+    public Task<ChangeImpactResult> ChangeImpactAsync(ChangeImpactRequest request, CancellationToken ct = default)
+        => StorageRetry.RunAsync(() => ChangeImpactCoreAsync(request, ct));
+
+    private async Task<ChangeImpactResult> ChangeImpactCoreAsync(ChangeImpactRequest request, CancellationToken ct)
     {
         var scope = string.IsNullOrWhiteSpace(request.Scope) ? "working" : request.Scope.Trim().ToLowerInvariant();
         if (!Scopes.Contains(scope))
@@ -605,29 +608,30 @@ public sealed partial class CodeQueries
 
         private static ImpactLocation NodeLocation(SolutionView view, ISymbol symbol, Location location)
         {
-            var span = location.GetLineSpan();
+            var (path, line) = SolutionView.Position(location);
             var reference = symbol.DeclaringSyntaxReferences.FirstOrDefault(r => r.SyntaxTree == location.SourceTree);
             int? endLine = null;
             if (reference is not null)
             {
-                var end = reference.SyntaxTree.GetLineSpan(reference.Span).EndLinePosition.Line + 1;
-                if (end > span.StartLinePosition.Line + 1) endLine = end;
+                // Same distance in the .razor file as in the generated one.
+                var end = line + reference.SyntaxTree.GetLineSpan(reference.Span).EndLinePosition.Line - location.GetLineSpan().StartLinePosition.Line;
+                if (end > line) endLine = end;
             }
 
-            return new ImpactLocation(view.RelativePath(span.Path), span.StartLinePosition.Line + 1, endLine);
+            return new ImpactLocation(view.RelativePath(path), line, endLine);
         }
 
         private static ImpactLocation ToLocation(SolutionView view, Location location)
         {
-            var span = location.GetLineSpan();
-            return new ImpactLocation(view.RelativePath(span.Path), span.StartLinePosition.Line + 1);
+            var (path, line) = SolutionView.Position(location);
+            return new ImpactLocation(view.RelativePath(path), line);
         }
 
         private static ImpactEdgeLocation? EdgeLocation(SolutionView view, Location location)
         {
             if (!location.IsInSource) return null;
-            var span = location.GetLineSpan();
-            return new ImpactEdgeLocation(view.RelativePath(span.Path), span.StartLinePosition.Line + 1);
+            var (path, line) = SolutionView.Position(location);
+            return new ImpactEdgeLocation(view.RelativePath(path), line);
         }
 
         /// <summary>The member (or type) that contains a reference: what is affected when the referenced symbol changes.</summary>

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Symbols;
@@ -46,7 +45,7 @@ public sealed record EfAccess(string Kind, INamedTypeSymbol? Entity, INamedTypeS
 public sealed class EfModelIndex
 {
     private const string DbContextName = "Microsoft.EntityFrameworkCore.DbContext";
-    private static readonly ConditionalWeakTable<Solution, Task<EfModelIndex>> Cache = new();
+    private static readonly SnapshotCache<EfModelIndex> Cache = new();
 
     private readonly Dictionary<string, EfContext> _contextByEntityId;
 
@@ -66,8 +65,7 @@ public sealed class EfModelIndex
 
     public static Task<EfModelIndex> GetAsync(SolutionView view, CancellationToken ct)
     {
-        var task = Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None)));
-        return task.WaitAsync(ct);
+        return Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
     }
 
     /// <summary>True when the type is an entity of any context in the solution.</summary>

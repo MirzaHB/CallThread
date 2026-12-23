@@ -3,12 +3,13 @@ RecurringOrderJob.ExecuteAsync  src/Shop.Api/RecurringOrderJob.cs:9
    └─ IOrderService.PlaceAsync ⇒ OrderService (DI: Scoped, DependencyInjection.cs:14)  src/Shop.Application/OrderService.cs:22
       ├─ IOrderValidator.Validate ⇒ OrderValidator (DI: Scoped, DependencyInjection.cs:15)  src/Shop.Domain/Orders/IOrderValidator.cs:12
       ├─ IInventoryClient.ReserveAsync ⇒ HttpInventoryClient (DI: Transient, Program.cs:17)  src/Shop.Infrastructure/HttpInventoryClient.cs:7
+      │  └─ [HTTP out] POST /reserve/{sku}?qty={quantity}
       ├─ DiscountPolicy.Apply ⇒ candidates: NoDiscount, PercentageDiscount (no DI registration found)  src/Shop.Domain/Pricing/DiscountPolicy.cs:6
       ├─ DiscountPolicies.FromCode  src/Shop.Domain/Pricing/DiscountPolicy.cs:32
-      ├─ Order.Subtotal [get]  src/Shop.Domain/Orders/Order.cs:13
       ├─ Order.MarkPlaced  src/Shop.Domain/Orders/Order.Status.cs:9
       ├─ IOrderRepository.AddAsync ⇒ InMemoryOrderRepository (DI: Singleton, Program.cs:16) (+1 other impl not chosen by DI)  src/Shop.Infrastructure/InMemoryOrderRepository.cs:13
       └─ IPublisher.Publish(OrderPlaced) ⇒ OrderPlacedAuditHandler, OrderPlacedEmailHandler
          ├─ OrderPlacedAuditHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:16
+         │  └─ IRepository<T>.AddAsync ⇒ InMemoryRepository (DI: Singleton, DependencyInjection.cs:16)  src/Shop.Application/IRepository.cs:15
          └─ OrderPlacedEmailHandler.Handle  src/Shop.Application/Orders/OrderPlaced.cs:10
-depth 3 · 12 nodes · 4 framework calls hidden (includeExternal=true to list)
+depth 3 (Send/Publish and cross-service hops don't use depth) · 13 nodes · 10 framework calls hidden (includeExternal=true to list) · 2 helper calls hidden (getters, static helpers, exception constructors)

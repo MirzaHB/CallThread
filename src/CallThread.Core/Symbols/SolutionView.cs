@@ -48,8 +48,25 @@ public sealed partial class SolutionView
     public string Format(Location location)
     {
         if (!location.IsInSource) return "[metadata]";
+        var (path, line) = Position(location);
+        return $"{RelativePath(path)}:{line}";
+    }
+
+    /// <summary>File and 1-based line a person would open for a location: the .razor file for Razor-generated code.</summary>
+    public static (string Path, int Line) Position(Location location)
+    {
+        if (RazorMap.Map(location) is { } razor) return razor;
         var span = location.GetLineSpan();
-        return $"{RelativePath(span.Path)}:{span.StartLinePosition.Line + 1}";
+        return (span.Path, span.StartLinePosition.Line + 1);
+    }
+
+    /// <summary>1-based first and last line of a node, in the file <see cref="Position"/> names.</summary>
+    public static (string Path, int Start, int End) LineRange(SyntaxNode node)
+    {
+        var location = node.GetLocation();
+        var span = location.GetLineSpan();
+        var (path, start) = Position(location);
+        return (path, start, start + span.EndLinePosition.Line - span.StartLinePosition.Line);
     }
 
     /// <summary>Best source location for a symbol, or "[metadata]" / "[generated]".</summary>
@@ -68,8 +85,10 @@ public sealed partial class SolutionView
         return text;
     }
 
+    /// <summary>Tool-written code. Razor output counts as written by hand where it maps back to the .razor file.</summary>
     public static bool IsGenerated(Location location)
     {
+        if (RazorMap.IsRazorOutput(location.SourceTree)) return RazorMap.Map(location) is null;
         var path = location.SourceTree?.FilePath ?? "";
         return path.Contains("/obj/", StringComparison.Ordinal) || path.Contains("\\obj\\", StringComparison.Ordinal)
             || path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase);
@@ -141,6 +160,50 @@ public sealed partial class SolutionView
 
     public Project? ProjectOf(Location location)
         => location.SourceTree is { } tree ? Solution.GetDocument(tree)?.Project : null;
+
+    /// <summary>
+    /// Types and members written in .razor/.cshtml files whose name satisfies <paramref name="predicate"/>.
+    /// SymbolFinder's declaration searches skip source-generated files, so these need their own lookup.
+    /// </summary>
+    public async Task<IReadOnlyList<ISymbol>> RazorDeclarationsAsync(Func<string, bool> predicate, SymbolFilter filter, CancellationToken ct)
+    {
+        var result = new List<ISymbol>();
+        foreach (var project in PrimaryProjects)
+        {
+            if (!project.AdditionalDocuments.Any(d => RazorMap.IsRazorFile(d.FilePath))) continue;
+            var compilation = await project.GetCompilationAsync(ct).ConfigureAwait(false);
+            if (compilation is null) continue;
+            result.AddRange(compilation.GetSymbolsWithName(predicate, filter, ct)
+                .Where(s => s.Locations.Any(l => RazorMap.Map(l) is not null)));
+        }
+
+        return result;
+    }
+
+    /// <summary>The generated C# documents of .razor/.cshtml files, with the Razor file each came from.</summary>
+    public async Task<IReadOnlyList<(Document Document, string RazorPath)>> RazorDocumentsAsync(CancellationToken ct)
+    {
+        var result = new List<(Document, string)>();
+        foreach (var project in PrimaryProjects)
+        {
+            if (!project.AdditionalDocuments.Any(d => RazorMap.IsRazorFile(d.FilePath))) continue;
+            foreach (var document in await project.GetSourceGeneratedDocumentsAsync(ct).ConfigureAwait(false))
+            {
+                if (await document.GetSyntaxTreeAsync(ct).ConfigureAwait(false) is { } tree && RazorMap.SourcePath(tree) is { } path)
+                    result.Add((document, path));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Current text of a .razor/.cshtml file as loaded in the solution, or null.</summary>
+    public async Task<Microsoft.CodeAnalysis.Text.SourceText?> RazorTextAsync(string path, CancellationToken ct)
+    {
+        var document = PrimaryProjects.SelectMany(p => p.AdditionalDocuments)
+            .FirstOrDefault(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        return document is null ? null : await document.GetTextAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>Finds a project by display name (case-insensitive), or null.</summary>
     public Project? FindProject(string name)

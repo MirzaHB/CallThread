@@ -34,29 +34,36 @@ public sealed partial class CodeQueries
             var (member, bindings) = rootMember.Value;
             var key = FlowKey(member, bindings);
             context.Expanded.Add(key);
+            context.RootMembers.Add(SymbolText.Id(member.OriginalDefinition));
             await AddFlowAsync(context, tree, member, depth, [key], ct, bindings).ConfigureAwait(false);
         }
 
         foreach (var (branch, text, bindings) in branches ?? [])
         {
             context.Nodes++;
+            context.RootMembers.Add(SymbolText.Id(branch.OriginalDefinition));
+            // Each branch (a handler in another service, another subscriber) is its own segment.
+            var previous = context.EnterSegment();
             await AddFollowAsync(context, tree, $"{text}  {view.Format(branch)}", branch, depth + 1, [], ct, bindings).ConfigureAwait(false);
+            context.LeaveSegment(previous);
         }
 
         if (tree.Children.Count == 0 && rootMember is not null)
             o.Line("└─ (no calls into the solution)");
         RenderTree(o, tree);
 
-        var footer = $"depth {depth} · {Output.Plural(context.Nodes, "node")}";
+        var footer = $"depth {depth}{(context.FreeHopsUsed > 0 ? " (Send/Publish and cross-service hops don't use depth)" : "")} · {Output.Plural(context.Nodes, "node")}";
         if (context.HiddenExternal > 0)
             footer += $" · {Output.Plural(context.HiddenExternal, "framework call")} hidden (includeExternal=true to list)";
         if (context.HiddenGenerated > 0)
             footer += $" · {Output.Plural(context.HiddenGenerated, "generated-code call")} hidden";
+        if (context.HiddenHelpers > 0)
+            footer += $" · {Output.Plural(context.HiddenHelpers, "helper call")} hidden (getters, static helpers, exception constructors)";
         o.Line(footer);
         if (context.Truncated)
             o.Line($"… stopped at limit={context.Limit} nodes. Lower depth or trace a deeper member.");
         if (bodies)
-            await WriteRouteBodiesAsync(view, o, context.Walked, maxBodyLines, ct).ConfigureAwait(false);
+            await WriteRouteBodiesAsync(view, o, context, maxBodyLines, ct).ConfigureAwait(false);
         return o.Render("Lower depth or trace a deeper member.");
     });
 
@@ -88,6 +95,18 @@ public sealed partial class CodeQueries
         /// <summary>Distinct callees hidden because their only source is generated (protobuf messages, etc.).</summary>
         public int HiddenGenerated { get; set; }
 
+        /// <summary>Helper calls (getters, static helpers, exception constructors) hidden because nothing under them matters to the flow.</summary>
+        public int HiddenHelpers { get; set; }
+
+        /// <summary>Ids of members only ever reached as hidden helpers, left out of <c>bodies</c>.</summary>
+        public HashSet<string> HiddenMembers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Ids of the trace's start member(s): the resolved start and each root branch.</summary>
+        public HashSet<string> RootMembers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Ids of members reached across a Send/Publish or boundary (handlers, endpoints on the other side): <c>bodies</c> shows them first.</summary>
+        public HashSet<string> HopTargets { get; } = new(StringComparer.Ordinal);
+
         /// <summary>Members on the route (walked or reached as leaves), in tree order, root first, for <c>bodies=true</c>.</summary>
         public List<ISymbol> Walked { get; } = [];
 
@@ -99,6 +118,9 @@ public sealed partial class CodeQueries
         }
         public bool Truncated { get; set; }
         public HashSet<string> Expanded { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Expanded members that showed nothing under them: a repeat needs no "(see above)".</summary>
+        public HashSet<string> ExpandedEmpty { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExternalSeen { get; } = new(StringComparer.Ordinal);
 
         public FlowBoundaryContext BoundaryContext { get; }
@@ -106,26 +128,57 @@ public sealed partial class CodeQueries
         /// <summary>Cross-boundary resolvers (HTTP, gRPC, bus, events), one per registered boundary.</summary>
         public IReadOnlyList<IFlowBoundaryResolver> Boundaries { get; private set; } = [];
 
-        /// <summary>Every solution type created with <c>new</c> in the members walked so far, in walk order.</summary>
-        public List<MessageCreation> CreatedAlongPath { get; } = [];
+        /// <summary>
+        /// The current process segment of the walk. Crossing a boundary (HTTP, gRPC, bus, SignalR, C# event)
+        /// or starting a root branch enters a new segment, so objects created on one side are never taken
+        /// for what the other side publishes through a base-typed argument.
+        /// </summary>
+        public int Segment { get; private set; }
+
+        private int _lastSegment;
+
+        /// <summary>Enters a fresh segment; returns the one to restore with <see cref="LeaveSegment"/>.</summary>
+        public int EnterSegment()
+        {
+            var previous = Segment;
+            Segment = ++_lastSegment;
+            return previous;
+        }
+
+        public void LeaveSegment(int previous) => Segment = previous;
+
+        /// <summary>Message/boundary hops on the current path that were not charged against the depth.</summary>
+        public int FreeHops { get; set; }
+
+        /// <summary>Hops that were walked without using depth, for the footer.</summary>
+        public int FreeHopsUsed { get; set; }
+
+        private readonly List<(MessageCreation Creation, int Segment)> _createdAlongPath = [];
 
         private HashSet<string> CreatedAlongPathKeys { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Solution types created with <c>new</c> in the members walked so far in the current segment, in walk order.</summary>
+        public IReadOnlyList<MessageCreation> CreatedAlongPath
+            => _createdAlongPath.Where(c => c.Segment == Segment).Select(c => c.Creation).ToList();
+
         public void RecordAnyCreation(INamedTypeSymbol type, Location location, ISymbol member)
         {
-            if (CreatedAlongPathKeys.Add(SymbolText.Id(type)))
-                CreatedAlongPath.Add(new MessageCreation(type, location, member));
+            if (CreatedAlongPathKeys.Add($"{Segment}|{SymbolText.Id(type)}"))
+                _createdAlongPath.Add((new MessageCreation(type, location, member), Segment));
         }
 
-        /// <summary>Notification objects created (<c>new SomeEvent(...)</c>) in the members walked so far, in walk order.</summary>
-        public List<MessageCreation> CreatedNotifications { get; } = [];
+        private readonly List<(MessageCreation Creation, int Segment)> _createdNotifications = [];
 
         private HashSet<string> CreatedKeys { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Notification objects created (<c>new SomeEvent(...)</c>) in the members walked so far in the current segment, in walk order.</summary>
+        public IReadOnlyList<MessageCreation> CreatedNotifications
+            => _createdNotifications.Where(c => c.Segment == Segment).Select(c => c.Creation).ToList();
+
         public void RecordCreation(INamedTypeSymbol notification, Location location, ISymbol member)
         {
-            if (CreatedKeys.Add(SymbolText.Id(notification)))
-                CreatedNotifications.Add(new MessageCreation(notification, location, member));
+            if (CreatedKeys.Add($"{Segment}|{SymbolText.Id(notification)}"))
+                _createdNotifications.Add((new MessageCreation(notification, location, member), Segment));
         }
 
         public static async Task<FlowContext> CreateAsync(SolutionView view, bool includeExternal, int limit, CancellationToken ct)
@@ -161,6 +214,9 @@ public sealed partial class CodeQueries
 
         /// <summary>For <see cref="FlowStepKind.Boundary"/>: the cross-boundary link.</summary>
         public FlowLink? Link { get; init; }
+
+        /// <summary>The call's receiver is <c>this</c> (implicit or explicit, not <c>base</c>), so a known concrete <c>this</c> type applies.</summary>
+        public bool OnThis { get; init; }
     }
 
     /// <summary>A member's identity in one flow walk: its id plus the type arguments it was reached with.</summary>
@@ -219,14 +275,14 @@ public sealed partial class CodeQueries
             if (handlers.Count == 1)
             {
                 var (h, bindings) = handlers[0];
-                return ($"{type.Name} ({h.Kind}) ⇒ {h.Display}  {view.Format(h.Handle)}", (h.Handle.OriginalDefinition, bindings), null, null);
+                return ($"{type.Name} ({h.Kind}) ⇒ {h.Display}  {view.Format(h.Handle)}", (h.Handle.OriginalDefinition, HandlerBindings(h, bindings)), null, null);
             }
 
             if (handlers.Count > 1)
             {
                 // Several handlers (notification handlers, or closed handlers of a generic wrapper): each is its own branch.
                 return ($"{type.Name} ({handlers[0].Handler.Kind}) ⇒ {string.Join(", ", handlers.Select(h => h.Handler.Handler.Name))}",
-                    null, null, handlers.Select(h => ((ISymbol)h.Handler.Handle.OriginalDefinition, h.Handler.Display, h.Bindings)).ToList());
+                    null, null, handlers.Select(h => ((ISymbol)h.Handler.Handle.OriginalDefinition, h.Handler.Display, HandlerBindings(h.Handler, h.Bindings))).ToList());
             }
 
             if (HostedServiceEntry(type) is { } entry)
@@ -281,29 +337,134 @@ public sealed partial class CodeQueries
     }
 
     /// <summary>
-    /// For <c>bodies=true</c>: the source of the walked members (root first, tree order), skipping
-    /// generated code, within a shared line budget.
+    /// For <c>bodies=true</c>: the source of the members on the route within a shared line budget. Getters,
+    /// constructors, hidden helpers and generated code are left out; the budget goes first to the start
+    /// member(s), then to code reached across a Send/Publish or service boundary (handlers, endpoints), then
+    /// to the rest. The chosen members are printed in tree order.
     /// </summary>
-    private static async Task WriteRouteBodiesAsync(SolutionView view, Output o, IReadOnlyList<ISymbol> walked, int maxLines, CancellationToken ct)
+    private static async Task WriteRouteBodiesAsync(SolutionView view, Output o, FlowContext context, int maxLines, CancellationToken ct)
     {
-        var members = walked.Where(m => m.DeclaringSyntaxReferences.Length > 0 && !IsGeneratedOnly(m)).ToList();
-        if (members.Count == 0) return;
-        o.Line();
-        o.Line($"── code of the route ({Output.Plural(members.Count, "member")}, up to {maxLines} lines) ──");
-        var remaining = maxLines;
-        var shown = 0;
-        foreach (var member in members)
+        var walked = context.Walked;
+        var candidates = new List<(ISymbol Member, int Order, int Tier, int Lines)>();
+        var rendered = new Dictionary<ISymbol, List<(string Header, List<string> Lines)>>(SymbolEqualityComparer.Default);
+        var skipped = 0;
+        for (var i = 0; i < walked.Count; i++)
         {
-            if (remaining <= 0) break;
-            remaining = await WriteSourceAsync(view, o, member, remaining, maxLines, ct).ConfigureAwait(false);
-            shown++;
+            var m = walked[i];
+            if (m.DeclaringSyntaxReferences.Length == 0 || IsGeneratedOnly(m)) continue;
+            var id = SymbolText.Id(m);
+            var root = i == 0 || context.RootMembers.Contains(id);
+            if (!root && (context.HiddenMembers.Contains(id) || m is IPropertySymbol
+                || m is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.PropertyGet or MethodKind.PropertySet }))
+            {
+                skipped++;
+                continue;
+            }
+
+            var tier = root ? 0 : context.HopTargets.Contains(id) ? 1 : 2;
+            var sections = new List<(string Header, List<string> Lines)>();
+            foreach (var reference in m.DeclaringSyntaxReferences.OrderBy(r => r.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(r => r.Span.Start))
+            {
+                var node = await reference.GetSyntaxAsync(ct).ConfigureAwait(false);
+                sections.Add(await RouteBodyLinesAsync(view, node, ct).ConfigureAwait(false));
+            }
+
+            rendered[m] = sections;
+            candidates.Add((m, i, tier, sections.Sum(x => x.Lines.Count + 1)));
         }
 
-        if (shown < members.Count)
+        if (candidates.Count == 0) return;
+
+        var chosen = new List<(ISymbol Member, int Order, int Tier, int Lines)>();
+        var budget = maxLines;
+        foreach (var c in candidates.OrderBy(c => c.Tier).ThenBy(c => c.Order))
         {
-            var left = members.Skip(shown).Select(SymbolText.MemberName).ToList();
-            o.Line($"… {Output.Plural(left.Count, "member")} not shown (maxBodyLines={maxLines}): {string.Join(", ", left.Take(12))}{(left.Count > 12 ? ", …" : "")}. Read them with get_source.");
+            if (c.Lines <= budget || chosen.Count == 0)
+            {
+                chosen.Add(c);
+                budget -= c.Lines;
+            }
         }
+
+        o.Line();
+        var leftOut = skipped > 0 ? $"; {Output.Plural(skipped, "getter/constructor/helper")} left out" : "";
+        o.Line($"── code of the route ({chosen.Count} of {Output.Plural(candidates.Count, "member")}, up to {maxLines} lines{leftOut}; multi-line log calls shortened) ──");
+        var remaining = maxLines;
+        foreach (var c in chosen.OrderBy(c => c.Order))
+        {
+            if (remaining <= 0) break;
+            foreach (var (header, lines) in rendered[c.Member])
+            {
+                o.Line(header);
+                remaining = WriteLines(o, lines, remaining, maxLines);
+            }
+        }
+
+        var notShown = candidates.Where(c => !chosen.Contains(c)).OrderBy(c => c.Order).Select(c => SymbolText.MemberName(c.Member)).ToList();
+        if (notShown.Count > 0)
+            o.Line($"… {Output.Plural(notShown.Count, "member")} not shown (maxBodyLines={maxLines}): {string.Join(", ", notShown.Take(12))}{(notShown.Count > 12 ? ", …" : "")}. Read them with get_source.");
+    }
+
+    /// <summary>
+    /// A member's source for <c>bodies</c>: like get_source, but a logging call spread over several lines
+    /// (<c>logger.LogInformation(\n "...", a, b)</c>) becomes one line, since it says nothing about the flow.
+    /// </summary>
+    private static async Task<(string Header, List<string> Lines)> RouteBodyLinesAsync(SolutionView view, SyntaxNode node, CancellationToken ct)
+    {
+        if (node is VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax field }) node = field;
+        var span = node.GetLocation().GetLineSpan();
+        var first = span.StartLinePosition.Line;
+        var last = span.EndLinePosition.Line;
+        var text = await node.SyntaxTree.GetTextAsync(ct).ConfigureAwait(false);
+
+        var collapse = new Dictionary<int, (int End, string Line)>();
+        var model = view.Solution.GetDocument(node.SyntaxTree) is { } document
+            ? await document.GetSemanticModelAsync(ct).ConfigureAwait(false)
+            : null;
+        if (model is not null)
+        {
+            foreach (var statement in node.DescendantNodes().OfType<ExpressionStatementSyntax>())
+            {
+                if (statement.Expression is not InvocationExpressionSyntax invocation) continue;
+                var lines = statement.GetLocation().GetLineSpan();
+                var start = lines.StartLinePosition.Line;
+                var end = lines.EndLinePosition.Line;
+                if (end == start || start < first || end > last || collapse.ContainsKey(start)) continue;
+                if (!IsLoggingCall(invocation, model, ct)) continue;
+                var line = text.Lines[start].ToString();
+                var indent = line[..(line.Length - line.TrimStart().Length)];
+                var callee = invocation.Expression is MemberAccessExpressionSyntax access
+                    ? $"{access.Expression}.{access.Name.Identifier.ValueText}"
+                    : invocation.Expression.ToString();
+                collapse[start] = (end, $"{indent}{callee}(…);  // {end - start + 1} lines");
+            }
+        }
+
+        var result = new List<string>();
+        for (var i = first; i <= last; i++)
+        {
+            if (collapse.TryGetValue(i, out var c))
+            {
+                result.Add(c.Line);
+                i = c.End;
+                continue;
+            }
+
+            result.Add(text.Lines[i].ToString());
+        }
+
+        var (shownPath, shownStart, shownEnd) = SolutionView.LineRange(node);
+        return ($"// {view.RelativePath(shownPath)}:{shownStart}-{shownEnd}", Dedent(result));
+    }
+
+    /// <summary>A Microsoft.Extensions.Logging call: ILogger.Log*/LoggerExtensions, or a [LoggerMessage] method.</summary>
+    private static bool IsLoggingCall(InvocationExpressionSyntax invocation, SemanticModel model, CancellationToken ct)
+    {
+        if (ResolveSymbol(model.GetSymbolInfo(invocation, ct)) is not IMethodSymbol method) return false;
+        var definition = method.ReducedFrom ?? method;
+        if (definition.ContainingNamespace?.ToDisplayString().StartsWith("Microsoft.Extensions.Logging", StringComparison.Ordinal) == true)
+            return true;
+        return definition.GetAttributes().Any(a => a.AttributeClass?.Name == "LoggerMessageAttribute");
     }
 
     private static bool LooksLikeRoute(string s)
@@ -383,7 +544,16 @@ public sealed partial class CodeQueries
             var name = CalleeName(callee) + (step.Kind == FlowStepKind.Getter ? " [get]" : "");
             ISymbol? follow = HasBody(callee) ? callee : null;
             var dispatch = "";
-            if (callee.ContainingType?.TypeKind == TypeKind.Interface || callee.IsAbstract || (callee.IsVirtual && !HasBody(callee)))
+            var thisType = step.OnThis ? bindings.ThisType : null;
+            if (thisType is not null && (callee.IsVirtual || callee.IsAbstract || callee.IsOverride)
+                && FindOverride(thisType, callee) is { } overrider && HasBody(overrider))
+            {
+                // A virtual/abstract call on `this` whose concrete type is known from how the member was reached.
+                if (!SymbolEqualityComparer.Default.Equals(overrider.OriginalDefinition, callee.OriginalDefinition))
+                    dispatch = $" ⇒ {overrider.ContainingType.Name} (receiver is {thisType.Name})";
+                follow = overrider;
+            }
+            else if (callee.ContainingType?.TypeKind == TypeKind.Interface || callee.IsAbstract || (callee.IsVirtual && !HasBody(callee)))
             {
                 var (chosen, note) = await ResolveDispatchAsync(context, callee, ct).ConfigureAwait(false);
                 follow = chosen;
@@ -393,33 +563,125 @@ public sealed partial class CodeQueries
             var shownAt = follow ?? callee;
             var text = $"{name}{dispatch}  {context.View.Format(shownAt)}";
             var calleeBindings = ReferenceEquals(follow, callee) ? bindings.ForCallee(step.Constructed ?? callee) : TypeBindings.Empty;
-            await AddFollowAsync(context, parent, text, follow, remaining, path, ct, calleeBindings).ConfigureAwait(false);
+            if (thisType is not null && follow is not null && !follow.IsStatic)
+                calleeBindings = calleeBindings.WithThis(thisType);
+            var collapsible = !context.IncludeExternal && dispatch.Length == 0 && IsHelperCall(step, callee);
+            await AddFollowAsync(context, parent, text, follow, remaining, path, ct, calleeBindings, collapsible).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Adds a node and, when there is code to follow and depth left, its own flow.</summary>
+    /// <summary>
+    /// Adds a node and, when there is code to follow and depth left, its own flow. A <paramref name="collapsible"/>
+    /// node (helper call) is removed again when nothing under it is anything but other helper calls.
+    /// </summary>
     private static async Task AddFollowAsync(
-        FlowContext context, TreeNode parent, string text, ISymbol? follow, int remaining, List<string> path, CancellationToken ct, TypeBindings? bindings = null)
+        FlowContext context, TreeNode parent, string text, ISymbol? follow, int remaining, List<string> path, CancellationToken ct,
+        TypeBindings? bindings = null, bool collapsible = false)
     {
         bindings ??= TypeBindings.Empty;
         var followId = follow is null ? null : FlowKey(follow, bindings);
         if (followId is not null && path.Contains(followId))
         {
-            parent.Add(text + "  ↻ recursive");
+            var recursive = parent.Add(text + "  ↻ recursive");
+            recursive.Collapsible = collapsible;
+            HideIfHelper(context, parent, recursive, follow);
             return;
         }
 
         var node = parent.Add(text);
-        if (follow is null) return;
-        context.RecordWalked(follow);
-        if (remaining <= 1) return;
-        if (!context.Expanded.Add(followId!))
+        node.Collapsible = collapsible;
+        if (follow is not null)
         {
-            node.Text += "  (see above)";
-            return;
+            context.RecordWalked(follow);
+            if (remaining > 1)
+            {
+                if (context.Expanded.Add(followId!))
+                {
+                    await AddFlowAsync(context, node, follow, remaining - 1, [.. path, followId!], ct, bindings).ConfigureAwait(false);
+                    if (node.Children.Count == 0) context.ExpandedEmpty.Add(followId!);
+                }
+                else if (!context.ExpandedEmpty.Contains(followId!))
+                {
+                    node.Text += "  (see above)";
+                }
+            }
         }
 
-        await AddFlowAsync(context, node, follow, remaining - 1, [.. path, followId!], ct, bindings).ConfigureAwait(false);
+        HideIfHelper(context, parent, node, follow);
+    }
+
+    /// <summary>Removes a helper node whose whole subtree is helpers, giving its nodes back to the limit.</summary>
+    private static void HideIfHelper(FlowContext context, TreeNode parent, TreeNode node, ISymbol? member)
+    {
+        if (!node.AllCollapsible) return;
+        parent.Children.Remove(node);
+        context.Nodes = Math.Max(0, context.Nodes - node.Count);
+        context.HiddenHelpers++;
+        if (member is not null) context.HiddenMembers.Add(SymbolText.Id(member.OriginalDefinition));
+    }
+
+    /// <summary>
+    /// Calls that rarely matter to "how does this work": computed getters, extension methods and other
+    /// static helpers (classes named *Extensions, *Helper(s), *Util(s)/*Utility), [LoggerMessage] logging
+    /// methods, and exception constructors. Hidden only when everything they call is too. Static methods of
+    /// other classes (factories such as <c>DiscountPolicies.FromCode</c>) stay: they often carry decisions.
+    /// </summary>
+    private static bool IsHelperCall(FlowStep step, ISymbol callee)
+    {
+        if (step.Kind == FlowStepKind.Getter) return true;
+        if (callee is IMethodSymbol method)
+        {
+            var definition = method.ReducedFrom ?? method;
+            if (definition.IsExtensionMethod) return true;
+            if (definition.GetAttributes().Any(a => a.AttributeClass?.Name == "LoggerMessageAttribute")) return true;
+            if (definition.IsStatic && definition.ContainingType is { IsStatic: true } owner
+                && (owner.Name.EndsWith("Extensions", StringComparison.Ordinal) || owner.Name.EndsWith("Helper", StringComparison.Ordinal)
+                    || owner.Name.EndsWith("Helpers", StringComparison.Ordinal) || owner.Name.EndsWith("Util", StringComparison.Ordinal)
+                    || owner.Name.EndsWith("Utils", StringComparison.Ordinal) || owner.Name.EndsWith("Utility", StringComparison.Ordinal)))
+                return true;
+        }
+
+        if (callee is IMethodSymbol { MethodKind: MethodKind.Constructor } ctor)
+        {
+            for (var t = ctor.ContainingType?.BaseType; t is not null; t = t.BaseType)
+            {
+                if (t.Name == "Exception" && t.ContainingNamespace?.ToDisplayString() == "System") return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>How many message/boundary hops on one path may skip the depth charge (keeps event chains finite).</summary>
+    private const int MaxFreeHops = 3;
+
+    /// <summary>
+    /// Follows the code on the other side of a Send/Publish or a cross-service link. The hop itself doesn't
+    /// use depth (up to <see cref="MaxFreeHops"/> per path): the handler is read as if it were the dispatching
+    /// member, so plumbing (SaveEntitiesAsync → DispatchDomainEventsAsync → Publish) doesn't leave the
+    /// handler that does the work unexpanded. The node limit still bounds the output.
+    /// </summary>
+    private static async Task AddHopAsync(
+        FlowContext context, TreeNode parent, string text, ISymbol member, int remaining, List<string> path, TypeBindings bindings, bool newSegment, CancellationToken ct)
+    {
+        var free = context.FreeHops < MaxFreeHops;
+        context.HopTargets.Add(SymbolText.Id(member.OriginalDefinition));
+        var previous = newSegment ? context.EnterSegment() : context.Segment;
+        if (free)
+        {
+            context.FreeHops++;
+            context.FreeHopsUsed++;
+        }
+
+        try
+        {
+            await AddFollowAsync(context, parent, text, member, free ? remaining + 1 : remaining, path, ct, bindings).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (free) context.FreeHops--;
+            if (newSegment) context.LeaveSegment(previous);
+        }
     }
 
     /// <summary>A cross-boundary link: one target is followed inline, several each get a child.</summary>
@@ -435,7 +697,7 @@ public sealed partial class CodeQueries
             case 1:
             {
                 var t = link.Targets[0];
-                await AddFollowAsync(context, parent, $"{link.Text} ⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, ct).ConfigureAwait(false);
+                await AddHopAsync(context, parent, $"{link.Text} ⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, TypeBindings.Empty, newSegment: true, ct).ConfigureAwait(false);
                 return;
             }
         }
@@ -450,7 +712,7 @@ public sealed partial class CodeQueries
             }
 
             context.Nodes++;
-            await AddFollowAsync(context, node, $"⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, ct).ConfigureAwait(false);
+            await AddHopAsync(context, node, $"⇒ {t.Text}  {context.View.Format(t.Member)}", t.Member, remaining, path, TypeBindings.Empty, newSegment: true, ct).ConfigureAwait(false);
         }
     }
 
@@ -538,8 +800,8 @@ public sealed partial class CodeQueries
         if (handlers.Count == 1)
         {
             var (h, bindings) = handlers[0];
-            await AddFollowAsync(context, parent, $"{prefix}{h.Display}{suffix}  {context.View.Format(h.Handle)}",
-                h.Handle.OriginalDefinition, remaining, path, ct, bindings).ConfigureAwait(false);
+            await AddHopAsync(context, parent, $"{prefix}{h.Display}{suffix}  {context.View.Format(h.Handle)}",
+                h.Handle.OriginalDefinition, remaining, path, HandlerBindings(h, bindings), newSegment: false, ct).ConfigureAwait(false);
             return;
         }
 
@@ -553,9 +815,45 @@ public sealed partial class CodeQueries
             }
 
             context.Nodes++;
-            await AddFollowAsync(context, node, $"{h.Display}  {context.View.Format(h.Handle)}",
-                h.Handle.OriginalDefinition, remaining, path, ct, bindings).ConfigureAwait(false);
+            await AddHopAsync(context, node, $"{h.Display}  {context.View.Format(h.Handle)}",
+                h.Handle.OriginalDefinition, remaining, path, HandlerBindings(h, bindings), newSegment: false, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Bindings for following a handler's Handle: when Handle is inherited from a base class
+    /// (<c>IdentifiedCommandHandler&lt;T, R&gt;.Handle</c> for <c>CreateOrderIdentifiedCommandHandler</c>), the
+    /// handler class is the concrete <c>this</c> inside it.
+    /// </summary>
+    private static TypeBindings HandlerBindings(MessageHandler handler, TypeBindings bindings)
+        => SymbolEqualityComparer.Default.Equals(handler.Handle.ContainingType?.OriginalDefinition, handler.Handler.OriginalDefinition)
+            ? bindings
+            : bindings.WithThis(handler.Handler);
+
+    /// <summary>The member of <paramref name="type"/> (or its nearest base) that overrides or is <paramref name="member"/>.</summary>
+    private static ISymbol? FindOverride(INamedTypeSymbol type, ISymbol member)
+    {
+        var target = member.OriginalDefinition;
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var candidate in t.GetMembers(member.Name))
+            {
+                for (var o = candidate; o is not null; o = Overridden(o))
+                {
+                    if (SymbolEqualityComparer.Default.Equals(o.OriginalDefinition, target)) return candidate;
+                }
+            }
+        }
+
+        return null;
+
+        static ISymbol? Overridden(ISymbol s) => s switch
+        {
+            IMethodSymbol m => m.OverriddenMethod,
+            IPropertySymbol p => p.OverriddenProperty,
+            IEventSymbol e => e.OverriddenEvent,
+            _ => null,
+        };
     }
 
     private static bool IsInTestProject(SolutionView view, ISymbol symbol)
@@ -678,7 +976,9 @@ public sealed partial class CodeQueries
 
                     if (IsHttpClientCall(symbol))
                         return new FlowStep(FlowStepKind.Http, symbol, Detail: UrlArgument(invocation, model));
-                    return new FlowStep(FlowStepKind.Call, symbol) { Constructed = constructed };
+                    var onThis = !symbol.IsStatic && invocation.Expression is IdentifierNameSyntax or GenericNameSyntax
+                        or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+                    return new FlowStep(FlowStepKind.Call, symbol) { Constructed = constructed, OnThis = onThis };
                 }
 
                 case BaseObjectCreationExpressionSyntax creation:

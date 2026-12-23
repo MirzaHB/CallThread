@@ -18,7 +18,7 @@ public sealed class FrameworkDiTools(CodeQueries queries)
 
     [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "message_handlers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Who handles this message? MediatR requests/notifications and message-bus integration events (handlers in every service, matched by name): handlers and where each is sent or published. Use instead of grep for IRequestHandler or AddSubscription.")]
+    [Description("Who handles this message? MediatR requests/notifications and message-bus integration events (every service, matched by name), with send/publish sites. Use instead of grep for IRequestHandler or AddSubscription.")]
     public Task<string> MessageHandlers(
         [Description("Message, event or handler type; omit to list all.")] string? message = null,
         int limit = 100,

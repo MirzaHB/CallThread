@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,12 +15,12 @@ namespace CallThread.Core.Frameworks.Boundaries;
 /// </summary>
 public sealed class HttpBoundary : IFlowBoundary
 {
-    private static readonly ConditionalWeakTable<Solution, Task<HttpServiceMap>> Cache = new();
+    private static readonly SnapshotCache<HttpServiceMap> Cache = new();
 
     public async Task<IFlowBoundaryResolver> CreateAsync(FlowBoundaryContext context, CancellationToken ct)
     {
         var view = context.View;
-        var map = await Cache.GetValue(view.Solution, _ => Task.Run(() => HttpServiceMap.BuildAsync(view, CancellationToken.None))).WaitAsync(ct).ConfigureAwait(false);
+        var map = await Cache.GetAsync(view.Solution, () => HttpServiceMap.BuildAsync(view, CancellationToken.None), ct).ConfigureAwait(false);
         return new Resolver(context, map);
     }
 

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Symbols;
@@ -23,7 +22,7 @@ public sealed class SignalRIndex
     private const string ServerNamespace = "Microsoft.AspNetCore.SignalR";
     private const string ClientNamespace = "Microsoft.AspNetCore.SignalR.Client";
 
-    private static readonly ConditionalWeakTable<Solution, Task<SignalRIndex>> Cache = new();
+    private static readonly SnapshotCache<SignalRIndex> Cache = new();
 
     private SignalRIndex(List<HubMethod> methods, Dictionary<string, List<string>> routes, HashSet<string> clientInterfaces, List<HubClientHandler> handlers)
     {
@@ -46,8 +45,7 @@ public sealed class SignalRIndex
     public bool IsEmpty => Methods.Count == 0 && Handlers.Count == 0;
 
     public static Task<SignalRIndex> GetAsync(SolutionView view, CancellationToken ct)
-        => Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None), CancellationToken.None))
-            .WaitAsync(ct);
+        => Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
 
     /// <summary>Hub methods clients call by <paramref name="name"/>; narrowed to the hub mapped at the end of <paramref name="url"/> when it matches one.</summary>
     public IReadOnlyList<HubMethod> MethodsNamed(string name, string? url)

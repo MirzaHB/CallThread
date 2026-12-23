@@ -1,0 +1,197 @@
+{
+  "eshop": {
+    "feature": [
+      {
+        "question": "hey, I'm new to this codebase. what actually happens when someone checks out their cart? like from clicking the button to the order existing",
+        "facts": {
+          "button": "Checkout\\.razor|HandleSubmitAsync|HandleValidSubmitAsync",
+          "web state": "BasketState",
+          "endpoint": "api/orders|OrdersApi|CreateOrderAsync",
+          "handler": "CreateOrderCommandHandler",
+          "saved": "OrderRepository|OrderingContext|SaveEntities|Postgres",
+          "basket cleared": "OrderStartedIntegrationEvent|(delet|clear|empt)\\w* .{0,30}basket"
+        }
+      },
+      {
+        "question": "ok and after the order is created, what happens to it? how does it end up paid",
+        "facts": {
+          "grace period": "[Gg]race ?[Pp]eriod",
+          "stock check": "AwaitingValidation",
+          "stock confirmed": "StockConfirmed",
+          "payment service": "PaymentProcessor",
+          "payment event": "OrderPaymentSucceeded",
+          "final step": "SetPaidStatus|SetPaidOrderStatus"
+        }
+      },
+      {
+        "question": "who calls SetPaidStatus? i want to make sure nothing else can mark an order as paid",
+        "facts": {
+          "only caller": "SetPaidOrderStatusCommandHandler",
+          "sender": "OrderPaymentSucceededIntegrationEventHandler"
+        }
+      },
+      {
+        "question": "I need to add a gift message field that the user types in at checkout and that gets saved on the order. which files would I need to touch?",
+        "facts": {
+          "form": "Checkout\\.razor",
+          "form model": "BasketCheckoutInfo",
+          "request": "CreateOrderRequest",
+          "web state": "BasketState",
+          "api": "OrdersApi",
+          "command": "CreateOrderCommand",
+          "entity": "Order\\.cs",
+          "migration": "[Mm]igration"
+        }
+      },
+      {
+        "question": "would anything break if I renamed IOrderRepository.GetAsync to GetByIdAsync? tests included",
+        "facts": {
+          "implementation": "OrderRepository",
+          "command handlers": "CancelOrder",
+          "domain handlers": "[Dd]omain ?[Ee]vent ?[Hh]andler",
+          "test": "NewOrderCommandHandlerTest|NewOrderRequestHandlerTest|IdentifiedCommandHandlerTest|UnitTests"
+        }
+      }
+    ],
+    "events": [
+      {
+        "question": "when an order gets paid, which services react to that and what does each one do?",
+        "facts": {
+          "catalog": "Catalog\\.API",
+          "stock removed": "[Ss]tock",
+          "webhooks": "Webhooks\\.API",
+          "web app": "WebApp"
+        }
+      },
+      {
+        "question": "how does the web app load what's in my basket? trace it all the way to where the basket is actually stored",
+        "facts": {
+          "web state": "BasketState",
+          "grpc": "gRPC",
+          "repository": "RedisBasketRepository",
+          "store": "Redis"
+        }
+      },
+      {
+        "question": "I want to change the payload of OrderStatusChangedToShippedIntegrationEvent. what would I need to update across the solution?",
+        "facts": {
+          "publisher": "OrderShippedDomainEventHandler",
+          "ordering copy": "Ordering\\.API",
+          "webhooks copy": "Webhooks\\.API",
+          "web copy": "WebApp"
+        }
+      }
+    ]
+  },
+  "nopcommerce": {
+    "checkout": [
+      {
+        "question": "which things a user can do end up sending the customer the 'order placed' email?",
+        "facts": {
+          "sender": "SendOrderPlacedCustomerNotificationAsync",
+          "checkout": "\\bConfirmOrder\\b|CheckoutController\\.cs:1332",
+          "one-page checkout": "OpcConfirmOrder|CheckoutController\\.cs:2072",
+          "recurring": "ProcessNextRecurringPayment|ProcessNextPayment|RecurringPaymentController"
+        }
+      },
+      {
+        "question": "how does a checkout get to a payment plugin's ProcessPaymentAsync?",
+        "facts": {
+          "entry": "CheckoutController",
+          "order service": "PlaceOrderAsync",
+          "payment result": "GetProcessPaymentResultAsync",
+          "payment service": "PaymentService"
+        }
+      },
+      {
+        "question": "if I add a required parameter to ICustomerService.GetCustomerByIdAsync, how much code has to change and where is most of it?",
+        "facts": {
+          "implementation": "CustomerService",
+          "admin": "Admin",
+          "context": "WebWorkContext",
+          "cart": "ShoppingCartService"
+        }
+      },
+      {
+        "question": "which payment methods are in this solution and what does each one derive from or implement?",
+        "facts": {
+          "check": "CheckMoneyOrderPaymentProcessor",
+          "paypal": "PayPalCommercePaymentMethod",
+          "interface": "IPaymentMethod"
+        }
+      }
+    ],
+    "hard": [
+      {
+        "question": "when a Customer entity gets updated or deleted, which event consumer classes run for that? include plugins",
+        "facts": {
+          "base class": "CacheEventConsumer<(Customer|TEntity)>",
+          "core consumer": "CustomerCacheEventConsumer",
+          "avalara consumer": "Avalara"
+        }
+      },
+      {
+        "question": "does the scheduled job that deletes old guest customers trigger those same consumers? why or why not",
+        "facts": {
+          "job": "DeleteGuestCustomersAsync",
+          "says no": "(?i)\\bno\\b|does ?n.t|do not|not trigger|never",
+          "reason": "(?i)predicate|expression|bulk|BulkDeleteEntitiesAsync"
+        }
+      },
+      {
+        "question": "which class actually gets injected for IStaticCacheManager? list every possibility and what decides it",
+        "facts": {
+          "default": "\\bMemoryCacheManager",
+          "memory": "MemoryDistributedCacheManager",
+          "sql": "MsSqlServerCacheManager",
+          "redis": "RedisCacheManager",
+          "synchronized": "SynchronizedMemoryCacheManager",
+          "setting": "DistributedCacheConfig|DistributedCacheType"
+        }
+      },
+      {
+        "question": "if the Brevo plugin is installed, what class handles IWorkflowMessageService, and which of its methods behave differently from the default one?",
+        "facts": {
+          "class": "BrevoMessageService",
+          "only override": "SendNotificationAsync",
+          "why it wins": "(?i)3000|last|later|after"
+        }
+      },
+      {
+        "question": "list everything that can put product stock back (increase it) through IProductService.AdjustInventoryAsync, up to the user action or job that starts it",
+        "facts": {
+          "auto-cancel job": "AutoCancelOrdersTask",
+          "customer cancel": "Controllers/OrderController\\.cs|(?i:customer|public|storefront)[^\\n]{0,120}[Cc]ancel|[Cc]ancel[^\\n]{0,120}(?i:customer|public|storefront)",
+          "admin cancel": "(?i)admin[\\s\\S]{0,200}cancel",
+          "delete order": "DeleteOrderAsync|(?i:delet\\w+ (an |the )?order\\b)",
+          "edit item": "EditOrderItem|(?i:edit\\w* (an |the )?order (item|line))",
+          "delete item": "DeleteOrderItem|(?i:delet\\w+ (an |the )?order (item|line))",
+          "return request": "ReturnRequest|(?i:return request)",
+          "zettle": "Zettle"
+        }
+      },
+      {
+        "question": "what are all the ways an order can end up publishing OrderPaidEvent, and which classes react to it?",
+        "facts": {
+          "place order": "PlaceOrderAsync",
+          "recurring": "ProcessNextRecurringPaymentAsync",
+          "capture": "CaptureAsync",
+          "mark paid": "MarkOrderAsPaidAsync",
+          "paypal webhook": "(?i)PayPal[\\s\\S]{0,300}webhook|HandleWebhookAsync",
+          "brevo": "Brevo",
+          "omnisend": "Omnisend",
+          "analytics": "Google ?Analytics"
+        }
+      },
+      {
+        "question": "IRepository.DeleteAsync has an overload that takes a predicate. outside of plugins and tests, which methods call that overload?",
+        "facts": {
+          "guests": "DeleteGuestCustomersAsync|CustomerService",
+          "attributes": "GenericAttributeService",
+          "log": "DefaultLogger",
+          "localization": "LocalizationService"
+        }
+      }
+    ]
+  }
+}

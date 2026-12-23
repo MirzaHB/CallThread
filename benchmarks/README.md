@@ -25,6 +25,22 @@ A full run takes about 90 seconds once the corpora are cached. `results/` is mea
 in the numbers show up in review; full tool outputs (which include third-party source text) are kept in
 `.work/results-full/` only.
 
+## Live sessions
+
+`live.py` asks real Claude Code sessions the questions in `questions/live.json`, with and without CallThread, and
+checks each answer against a list of expected facts. **It spends real usage**, so it only prints the session count
+unless you pass `--yes`.
+
+```bash
+python3 benchmarks/live.py --corpus eshop --reps 3 --yes
+python3 benchmarks/live.py --corpus nopcommerce --reps 3 --yes
+python3 benchmarks/live.py --arm spannercg=spannercg.mcp.json --yes   # compare with another MCP server
+python3 benchmarks/live.py --report-only
+```
+
+One process answers all questions of a session, so the solution loads once. `total_cost_usd` is a running total for
+the session: use the last value (or differences), never the sum. Results go to `.work/live/`.
+
 ## What is measured
 
 Each question in `questions/<corpus>.json` has two scripted plans that end with the same answer:

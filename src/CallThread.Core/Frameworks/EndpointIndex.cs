@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using CallThread.Core.Symbols;
 
@@ -27,7 +26,7 @@ public sealed record Endpoint(
 /// </summary>
 public sealed class EndpointIndex
 {
-    private static readonly ConditionalWeakTable<Solution, Task<EndpointIndex>> Cache = new();
+    private static readonly SnapshotCache<EndpointIndex> Cache = new();
 
     private EndpointIndex(IReadOnlyList<Endpoint> endpoints, int conventionalActions)
     {
@@ -47,9 +46,7 @@ public sealed class EndpointIndex
     /// <summary>Builds (or returns the cached) index for the view's solution snapshot.</summary>
     public static Task<EndpointIndex> GetAsync(SolutionView view, CancellationToken ct)
     {
-        // Build without the caller's token so one cancelled call doesn't poison the cache.
-        var task = Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None)));
-        return task.WaitAsync(ct);
+        return Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
     }
 
     /// <summary>

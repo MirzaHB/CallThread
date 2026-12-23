@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using CallThread.Core.Symbols;
@@ -40,7 +39,7 @@ public sealed record BusPublish(ITypeSymbol Event, string Method, Location Locat
 /// </summary>
 public sealed class BusIndex
 {
-    private static readonly ConditionalWeakTable<Solution, Task<BusIndex>> Cache = new();
+    private static readonly SnapshotCache<BusIndex> Cache = new();
 
     private static readonly HashSet<string> PublishNames = new(StringComparer.Ordinal)
     {
@@ -74,8 +73,7 @@ public sealed class BusIndex
         .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
     public static Task<BusIndex> GetAsync(SolutionView view, CancellationToken ct)
-        => Cache.GetValue(view.Solution, _ => Task.Run(() => BuildAsync(view, CancellationToken.None), CancellationToken.None))
-            .WaitAsync(ct);
+        => Cache.GetAsync(view.Solution, () => BuildAsync(view, CancellationToken.None), ct);
 
     /// <summary>Handlers of an event, matched by simple type name across projects.</summary>
     public IReadOnlyList<BusHandler> HandlersOf(string eventName)

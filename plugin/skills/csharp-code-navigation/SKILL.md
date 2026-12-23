@@ -32,10 +32,12 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 | Which code handles `GET /api/orders/42`? What HTTP API does this service expose? | `endpoints` (filter with a verb + URL or a route fragment) |
 | What entities/tables are there and how do they relate? | `ef_model` (filter with `entity=` or `context=`) |
 | What might my change break? Which endpoints/jobs does this diff reach? (before committing or reviewing a branch) | `change_impact` (`scope=working\|staged\|branch`) |
+| Would renaming `X` break anything? (not edited yet) | `find_references X newName=<new>` (also strings, comments, implementations, clashes) |
 
 ## How to use it well
 
-- **Reuse ids.** Every result line includes an id like `M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)`. Pass that id back to the next tool instead of a name; it is unambiguous.
+- **Reuse ids.** Every result line includes an id like `M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)`. Pass that id back to the next tool instead of a name; it is unambiguous. A `path:line` from any result also works, and so does a project prefix (`Catalog.API: OrderPaidHandler.Handle`) for names declared once per service.
+- **Batch.** Make independent calls in the same turn, and pass every symbol you need to one `get_source` call.
 - **Names work too.** `OrderService`, `OrderService.PlaceAsync`, or `PlaceAsync(OrderRequest)` are accepted. If a name is ambiguous the tool lists candidates with ids; pick one and call again.
 - **Read less.** Prefer `describe_symbol` or `file_outline` over opening a file, and `get_source` over reading a whole file when you need one member's body.
 - **Trace interfaces properly.** `find_references` on an implementation also reports calls made through the interface it implements, and `find_implementations` resolves interface members to concrete code. Don't grep for method names to do this.
@@ -48,6 +50,6 @@ The `callthread` MCP server has the solution loaded in the C# compiler (Roslyn).
 
 ## When to fall back to grep / reading files
 
-- Text that isn't C# symbols: string literals, config files (`appsettings.json`), comments, `.razor`/`.cshtml` markup, SQL.
+- Text that isn't C# symbols: string literals, config files (`appsettings.json`), comments, HTML in `.razor`/`.cshtml` files, SQL. C# inside `.razor` files (`@code` methods, component usages) is covered: use the tools.
 - When `workspace_status` reports the solution failed to load, or an answer starts with ⚠ about unresolved references: run `dotnet restore` (the server reloads by itself), and until then don't trust empty results.
 - Results follow saved edits automatically, so don't restart the server. If an answer looks stale, `workspace_status` shows the snapshot version and last refresh; read the file directly if needed.

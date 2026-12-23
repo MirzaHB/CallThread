@@ -1,7 +1,7 @@
 namespace CallThread.Core.Workspace;
 
 /// <summary>A debounced set of file-system changes under the solution folder.</summary>
-/// <param name="ChangedFiles">.cs files created, changed or deleted (full paths). Renames appear as both names.</param>
+/// <param name="ChangedFiles">.cs, .razor and .cshtml files created, changed or deleted (full paths). Renames appear as both names.</param>
 /// <param name="ProjectFilesChanged">A project, solution or MSBuild file changed: the solution must be re-evaluated.</param>
 /// <param name="Overflowed">The OS dropped events (buffer overflow or watcher error): a full rescan is needed.</param>
 public sealed record FileChangeBatch(IReadOnlySet<string> ChangedFiles, bool ProjectFilesChanged, bool Overflowed);
@@ -80,7 +80,7 @@ public sealed class WorkspaceWatcher : IDisposable
 
         var name = Path.GetFileName(path);
         var ext = Path.GetExtension(path);
-        if (ext.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+        if (ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) || CallThread.Core.Symbols.RazorMap.IsRazorFile(path))
         {
             lock (_gate) _files.Add(path);
             Signal(overflow: false);

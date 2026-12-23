@@ -37,7 +37,9 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         "For C# (.cs) code questions (where X is defined, who uses or calls it, what implements it, how an endpoint or feature flows, " +
         "DI and message wiring, what a change breaks) call these tools before grep or reading files; start feature questions with trace_flow " +
         "(it follows HTTP, gRPC, message-bus, SignalR and C# event links across projects). " +
-        "Symbols are names (OrderService.PlaceAsync) or the ids results print; reuse ids. Paths are relative to the solution folder.";
+        "Make independent calls in the same turn, and pass every symbol you need to one get_source call. " +
+        "Symbols are names (OrderService.PlaceAsync), ids or path:line from results; prefix a project ('Catalog.API: X.Handle') " +
+        "when a name exists in several services. Paths are relative to the solution folder.";
 
     public static ServerOptions Bind(IConfiguration config)
     {

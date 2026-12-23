@@ -11,6 +11,15 @@ public sealed partial class CodeQueries
 
         public List<TreeNode> Children { get; } = [];
 
+        /// <summary>A helper-like node (getter, static helper, exception constructor) trace_flow may hide.</summary>
+        public bool Collapsible { get; set; }
+
+        /// <summary>This node and all its descendants.</summary>
+        public int Count => 1 + Children.Sum(c => c.Count);
+
+        /// <summary>True when this node and every descendant are <see cref="Collapsible"/>.</summary>
+        public bool AllCollapsible => Collapsible && Children.All(c => c.AllCollapsible);
+
         public TreeNode Add(string text)
         {
             var child = new TreeNode(text);

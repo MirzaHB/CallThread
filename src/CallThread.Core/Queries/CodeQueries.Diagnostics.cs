@@ -70,8 +70,8 @@ public sealed partial class CodeQueries
 
         var kept = diagnostics
             .Where(x => x.Diagnostic.Severity >= minimum && !x.Diagnostic.IsSuppressed)
-            .Select(x => (x.Project, x.Diagnostic, Path: x.Diagnostic.Location.IsInSource ? view.RelativePath(x.Diagnostic.Location.SourceTree!.FilePath) : null,
-                Line: x.Diagnostic.Location.IsInSource ? x.Diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1 : 0))
+            .Select(x => (x.Project, x.Diagnostic, Path: x.Diagnostic.Location.IsInSource ? view.RelativePath(SolutionView.Position(x.Diagnostic.Location).Path) : null,
+                Line: x.Diagnostic.Location.IsInSource ? SolutionView.Position(x.Diagnostic.Location).Line : 0))
             .DistinctBy(x => (x.Path, x.Line, x.Diagnostic.Id, x.Diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)))
             .OrderBy(x => x.Path ?? "", StringComparer.Ordinal)
             .ThenBy(x => x.Line)
