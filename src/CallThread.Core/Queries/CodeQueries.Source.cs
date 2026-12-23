@@ -54,7 +54,7 @@ public sealed partial class CodeQueries
 
                 if (target.DeclaringSyntaxReferences.Length == 0)
                 {
-                    var note = $"{SymbolText.Id(target)} has no source in the solution ({view.Format(target)}). Use describe_symbol for its signature.";
+                    var note = $"{SymbolText.Id(target)} has no source in the solution ({view.Format(target)}).";
                     if (!batch && targets.Count == 1) return note;
                     o.Line("// " + note);
                     continue;

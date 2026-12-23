@@ -1,6 +1,6 @@
 #!/bin/sh
-# CallThread PreToolUse hook: when Claude is about to grep, glob or read C# source, add a short
-# note (additionalContext) that the callthread tools answer structural questions exactly.
+# CallThread PreToolUse hook: when Claude is about to search C# source, add a short note
+# (additionalContext) that the callthread tools answer "who uses/calls X" exactly.
 # It never denies, asks or changes the tool call, prints at most MAX_NUDGES notes per session,
 # and exits 0 silently on anything unexpected. POSIX sh + grep + sed only (no jq).
 
@@ -41,13 +41,8 @@ case "$tool" in
     if printf '%s' "$command_text" | grep -Eq "$cs_target"; then
       if printf '%s' "$command_text" | grep -Eq "$word(grep|egrep|rg|ag|ack|findstr|find)([^A-Za-z0-9_-]|\$)"; then
         kind=search
-      elif printf '%s' "$command_text" | grep -Eq "$word(cat|head|tail|less|more|bat)[[:space:]]"; then
-        kind=read
       fi
     fi
-    ;;
-  Read)
-    field file_path | grep -Eq '\.cs$' && kind=read
     ;;
 esac
 [ -n "$kind" ] || exit 0
@@ -64,11 +59,7 @@ echo $((count + 1)) > "$state" 2>/dev/null || exit 0
 # Forget sessions older than three days.
 find "$state_dir" -type f -mtime +3 -exec rm -f {} + 2>/dev/null
 
-if [ "$kind" = read ]; then
-  note="CallThread tip: to see part of a C# file, get_source <Type.Member> returns just that member, file_outline <file> lists its members with line numbers, and describe_symbol summarizes a type without reading it. Read the whole file only when you need to edit it."
-else
-  note="CallThread tip: for C# symbols the callthread tools answer exactly, usually in one call: find_references or callers (who uses/calls X, including via interfaces), find_implementations, find_symbol (where X is defined), trace_flow 'POST /route' or a method (how a feature flows through DI and handlers), change_impact (what a change breaks). Keep grep for strings, config and comments."
-fi
+note="CallThread tip: if you are looking for who calls or uses a C# symbol (or one overload, or what a rename touches), find_references or callers gives the exact answer in one call, including calls through interfaces. For anything else, carry on with grep."
 
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' "$note"
 exit 0

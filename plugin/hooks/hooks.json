@@ -1,9 +1,9 @@
 {
-  "description": "Non-blocking reminder to use CallThread when Claude searches or reads C# files. Never denies or asks; at most two reminders per session. Disable with CALLTHREAD_NUDGE=0.",
+  "description": "Non-blocking reminder to use CallThread when Claude searches C# files. Never denies or asks; at most two reminders per session. Disable with CALLTHREAD_NUDGE=0.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Grep|Glob|Bash|Read",
+        "matcher": "Grep|Glob|Bash",
         "hooks": [
           {
             "type": "command",

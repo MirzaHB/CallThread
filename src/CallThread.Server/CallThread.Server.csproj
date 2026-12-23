@@ -15,7 +15,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PackageProjectUrl>https://github.com/MirzaHB/CallThread</PackageProjectUrl>
     <RepositoryUrl>https://github.com/MirzaHB/CallThread</RepositoryUrl>
-    <Description>Local MCP server that answers questions about C# solutions (symbols, references, implementations, structure) using Roslyn, so AI assistants spend fewer tokens reading code.</Description>
+    <Description>Finds exactly who calls or uses any C# symbol, and which endpoints, jobs and messages lead to it, using the Roslyn compiler. Local and read-only.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />

@@ -7,8 +7,28 @@ using CallThread.Index;
 namespace CallThread.Server;
 
 /// <summary>Command-line / environment settings. Env vars use the CALLTHREAD_ prefix (e.g. CALLTHREAD_SOLUTION).</summary>
-internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions Index, LogLevel LogLevel)
+internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions Index, LogLevel LogLevel, IReadOnlySet<string>? Tools)
 {
+    /// <summary>
+    /// The tools listed by default. In live sessions (benchmarks/README.md) exact usage and caller lookups were
+    /// what paid off, and every extra tool is one more thing for the model to choose wrongly.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CoreTools =
+        new HashSet<string>(StringComparer.Ordinal) { "find_references", "callers", "find_symbol", "get_source", "trace_flow" };
+
+    /// <summary>Whether a tool is listed to clients. Unlisted tools still answer when called by name.</summary>
+    public bool Lists(string tool) => Tools?.Contains(tool) ?? true;
+
+    /// <summary>"core" (default), "all" (null: no filter), or tool names separated by commas; "core,endpoints" adds to core.</summary>
+    internal static IReadOnlySet<string>? ParseTools(string? value)
+    {
+        var names = (value ?? "core").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(n => n.ToLowerInvariant()).ToList();
+        if (names.Contains("all")) return null;
+        if (names.Count == 0) return CoreTools;
+        return names.SelectMany(n => n == "core" ? CoreTools : (IEnumerable<string>)[n]).ToHashSet(StringComparer.Ordinal);
+    }
+
     public static readonly Dictionary<string, string> SwitchMappings = new(StringComparer.OrdinalIgnoreCase)
     {
         ["-s"] = "solution",
@@ -18,6 +38,7 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         ["--watch"] = "watch",
         ["--index"] = "index",
         ["--index-path"] = "indexPath",
+        ["--tools"] = "tools",
     };
 
     /// <summary>Turns value-less flags into key=value pairs the configuration binder understands.</summary>
@@ -34,12 +55,13 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
         ?? "0.0.0";
 
     public const string Instructions =
-        "For C# (.cs) code questions (where X is defined, who uses or calls it, what implements it, how an endpoint or feature flows, " +
-        "DI and message wiring, what a change breaks) call these tools before grep or reading files; start feature questions with trace_flow " +
-        "(it follows HTTP, gRPC, message-bus, SignalR and C# event links across projects). " +
-        "Make independent calls in the same turn, and pass every symbol you need to one get_source call. " +
-        "Symbols are names (OrderService.PlaceAsync), ids or path:line from results; prefix a project ('Catalog.API: X.Handle') " +
-        "when a name exists in several services. Paths are relative to the solution folder.";
+        "The C# compiler's view of this solution. Use it when you need exactly who uses or calls a C# symbol: callers, usages, " +
+        "a specific overload, what a rename or signature change touches, or which user actions reach a method. Text search misses calls " +
+        "through interfaces and mixes up same-named members; these answers are complete for the loaded projects, so don't check them again with grep. " +
+        "For a flow from a known endpoint, method, message or event, trace_flow follows DI, handlers and cross-service calls. " +
+        "Use grep and file reads as usual for everything else: strings, config, markup, or a file you already know. " +
+        "Pass every symbol you need to one get_source call. Symbols are names (OrderService.PlaceAsync), ids or path:line from results; " +
+        "prefix a project ('Catalog.API: X.Handle') when a name exists in several services.";
 
     public static ServerOptions Bind(IConfiguration config)
     {
@@ -54,6 +76,6 @@ internal sealed record ServerOptions(WorkspaceOptions Workspace, IndexOptions In
             index.Enabled = useIndex;
 
         var level = Enum.TryParse<LogLevel>(config["logLevel"], ignoreCase: true, out var parsed) ? parsed : LogLevel.Information;
-        return new ServerOptions(workspace, index, level);
+        return new ServerOptions(workspace, index, level, ParseTools(config["tools"]));
     }
 }

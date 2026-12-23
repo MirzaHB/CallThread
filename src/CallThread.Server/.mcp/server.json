@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.MirzaHB/callthread",
-  "description": "Answers questions about C# solutions (symbols, references, implementations, project structure) using Roslyn, so AI assistants read less code.",
+  "description": "Finds exactly who calls or uses any C# symbol, using the Roslyn compiler, for AI coding assistants.",
   "version": "0.1.0",
   "packages": [
     {

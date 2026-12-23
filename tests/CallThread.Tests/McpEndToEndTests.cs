@@ -12,7 +12,7 @@ namespace CallThread.Tests;
 public sealed class McpEndToEndTests(SampleShopFixture fixture)
 {
     /// <summary>~3,000 tokens. Measured 8.7k chars after trimming (was 17.2k).</summary>
-    private const int ToolListBudgetChars = 10_500;
+    private const int ToolListBudgetChars = 5_500;
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
@@ -36,20 +36,19 @@ public sealed class McpEndToEndTests(SampleShopFixture fixture)
 
         var tools = await client.ListToolsAsync(cancellationToken: _ct);
         var names = tools.Select(t => t.Name).ToArray();
-        Assert.Contains("workspace_status", names);
-        Assert.Contains("project_graph", names);
+        // The rest are callable (project_graph and workspace_status below) but not listed.
+        Assert.Equal(["callers", "find_references", "find_symbol", "get_source", "trace_flow"], names.Order(StringComparer.Ordinal));
         Assert.All(tools, t =>
         {
             Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint, $"{t.Name} must be annotated read-only");
             Assert.False(string.IsNullOrWhiteSpace(t.Description), $"{t.Name} needs a description");
         });
 
-        // Core tools load upfront in Claude Code (no ToolSearch round trip on first use); the rest stay deferred.
-        string[] alwaysLoad = ["trace_flow", "find_symbol", "get_source", "find_references", "callers", "message_handlers"];
+        // Listed tools load upfront in Claude Code (no ToolSearch round trip on first use).
         Assert.All(tools, t =>
         {
             var flag = t.ProtocolTool.Meta?["anthropic/alwaysLoad"]?.GetValue<bool>() ?? false;
-            Assert.True(flag == alwaysLoad.Contains(t.Name), $"{t.Name}: anthropic/alwaysLoad is {flag}");
+            Assert.True(flag, $"{t.Name}: anthropic/alwaysLoad is {flag}");
         });
 
         // Tool definitions and instructions sit in the model's context for the whole session.
@@ -64,6 +63,25 @@ public sealed class McpEndToEndTests(SampleShopFixture fixture)
         var graph = await CallTextAsync(client, "project_graph");
         Assert.Contains("Shop.Api", graph, StringComparison.Ordinal);
         Assert.Contains("→ Shop.Domain", graph, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("all", 19)]
+    [InlineData("core,endpoints", 6)]
+    public async Task ToolsOption_ChoosesWhatIsListed(string tools, int expected)
+    {
+        await using var client = await McpClient.CreateAsync(
+            new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "callthread",
+                Command = "dotnet",
+                Arguments = [ServerDllPath(), "--solution", Path.Combine(SampleShopFixture.SolutionDirectory, "SampleShop.slnx"), "--no-index", "--tools", tools],
+                WorkingDirectory = SampleShopFixture.SolutionDirectory,
+            }),
+            cancellationToken: _ct);
+        var listed = await client.ListToolsAsync(cancellationToken: _ct);
+        Assert.Equal(expected, listed.Count);
+        Assert.Contains(listed, t => t.Name == "endpoints");
     }
 
     private async Task WaitUntilReadyAsync(McpClient client)

@@ -52,7 +52,7 @@ public sealed class BusBoundary : IFlowBoundary
             if (created.Count == 0)
             {
                 return new FlowLink("bus:" + published.Name,
-                    $"[bus] publish (argument typed {published.Name}: no event created along this path; see message_handlers)", [],
+                    $"[bus] publish (argument typed {published.Name}: no event created along this path)", [],
                     $"[bus] publishes {published.Name}");
             }
 

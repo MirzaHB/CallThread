@@ -33,16 +33,6 @@ public sealed class PluginHookTests : IDisposable
         Assert.Contains("find_references", context, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/repo/src/Orders/OrderService.cs"}}""")]
-    [InlineData("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"cat src/Orders/OrderService.cs"}}""")]
-    public void CSharpRead_AddsReadContext(string payload)
-    {
-        SkipOnWindows();
-        var context = AssertContext(Run(payload));
-        Assert.Contains("get_source", context, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void IdentifierGrep_InCSharpRepo_AddsContext()
     {
@@ -55,6 +45,8 @@ public sealed class PluginHookTests : IDisposable
     [InlineData("""{"session_id":"s","cwd":"/tmp","tool_name":"Grep","tool_input":{"pattern":"OrderService"}}""")]
     [InlineData("""{"session_id":"s","cwd":"/tmp","tool_name":"Grep","tool_input":{"pattern":"color","glob":"*.css"}}""")]
     [InlineData("""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/repo/README.md"}}""")]
+    [InlineData("""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/repo/src/Orders/OrderService.cs"}}""")]
+    [InlineData("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"cat src/Orders/OrderService.cs"}}""")]
     [InlineData("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"dotnet build src/Shop.Api/Shop.Api.csproj"}}""")]
     [InlineData("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"git diff src/Orders/OrderService.cs"}}""")]
     [InlineData("""{"session_id":"s","tool_name":"Edit","tool_input":{"file_path":"/repo/src/Orders/OrderService.cs"}}""")]

@@ -2,7 +2,7 @@
   "name": "callthread",
   "displayName": "CallThread",
   "version": "0.1.0",
-  "description": "Compiler-accurate answers about C# solutions (symbols, references, implementations, file outlines, project graph) via a local Roslyn MCP server, so Claude reads less code.",
+  "description": "Finds exactly who calls or uses any C# symbol, and which endpoints, jobs and messages lead to it, using the Roslyn compiler. Local and read-only.",
   "author": {
     "name": "MirzaHB",
     "url": "https://github.com/MirzaHB"

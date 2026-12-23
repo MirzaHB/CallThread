@@ -56,9 +56,7 @@ public static partial class ProjectHealth
         var broken = problems.Where(p => !p.IsSkip).ToList();
         if (broken.Count > 0)
         {
-            var advice = broken.All(p => p.Kind == ProjectProblemKind.NotRestored)
-                ? "run `dotnet restore`"
-                : broken.Any(p => p.Kind == ProjectProblemKind.NotRestored) ? "run `dotnet restore`; see workspace_status for the others" : "see workspace_status";
+            var advice = string.Join("; ", broken.Select(Advice).Distinct(StringComparer.Ordinal).Take(3));
             parts.Add($"⚠ {broken.Count} of {view.PrimaryProjects.Count} projects have unresolved references ({Names(broken)}); {advice}. Results may be incomplete.");
         }
 

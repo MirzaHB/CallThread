@@ -9,7 +9,7 @@ public sealed class ReferenceTools(CodeQueries queries)
 {
     [McpMeta("anthropic/alwaysLoad", true)]
     [McpServerTool(Name = "find_references", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Who uses X? Every usage by file and enclosing member, including via interfaces/base members; for an event, its += subscribers first. Use instead of grep for a symbol name.")]
+    [Description("Who uses X? Every usage of exactly this symbol or overload, by file and enclosing member, including via interfaces/base members and .razor files; for an event, its += subscribers first. Complete: no grep needed after it.")]
     public Task<string> FindReferences(
         [Description("Name (OrderService.PlaceAsync) or id from another tool.")] string symbol,
         bool includeTests = false,

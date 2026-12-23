@@ -132,7 +132,7 @@ public sealed partial class CodeQueries(WorkspaceHost host)
             var unresolved = ProjectHealth.Check(view, host.LoadMessages).Count(p => !p.IsSkip);
             var widespread = unresolved * 2 >= view.PrimaryProjects.Count;
             if (!widespread && Interlocked.Exchange(ref _healthWarnedFor, view.Solution) == view.Solution) return result;
-            return warning + (widespread ? "" : " (shown once; see workspace_status)") + "\n" + result;
+            return warning + (widespread ? "" : " (shown once)") + "\n" + result;
         }
         catch (WorkspaceNotReadyException e)
         {

@@ -252,7 +252,7 @@ public sealed partial class CodeQueries
             }
 
             if (start.Contains('/', StringComparison.Ordinal))
-                return (null, null, $"No endpoint matches '{start}'. Use the endpoints tool to list routes.", null);
+                return (null, null, NoEndpoint(start, context.Endpoints), null);
         }
 
         // 2. An integration event (often declared once per service): every bus handler, matched by name.
@@ -327,6 +327,15 @@ public sealed partial class CodeQueries
         }
 
         return null;
+    }
+
+    private static string NoEndpoint(string start, EndpointIndex endpoints)
+    {
+        const int Shown = 40;
+        var known = endpoints.All.Select(e => $"{e.Verb} {e.Route}").Distinct(StringComparer.Ordinal).ToList();
+        if (known.Count == 0) return $"No endpoint matches '{start}'; the solution has no ASP.NET Core endpoints.";
+        var more = known.Count > Shown ? $", … (+{known.Count - Shown})" : "";
+        return $"No endpoint matches '{start}'. Routes: {string.Join(", ", known.Take(Shown))}{more}";
     }
 
     /// <summary>True when every source location of the symbol is in a generated file.</summary>
@@ -746,7 +755,7 @@ public sealed partial class CodeQueries
         var created = context.CreatedNotifications.Where(c => MessageHandlerIndex.IsAssignable(c.Message, message)).ToList();
         if (created.Count == 0)
         {
-            parent.Add($"{call} ⇒ (argument typed {message.Name}: no {message.Name} created along this path; see message_handlers for where they are raised)");
+            parent.Add($"{call} ⇒ (argument typed {message.Name}: no {message.Name} created along this path)");
             return;
         }
 

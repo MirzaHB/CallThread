@@ -29,7 +29,7 @@ public sealed class PlatformHealthTests
 
             // Few projects affected: the skip note comes once per snapshot, on the first answer.
             var form = await queries.DescribeSymbolAsync("MainForm", ct: _ct);
-            Assert.StartsWith("⚠ 1 project skipped (needs the android workload: Mobile); answers don't cover it. (shown once; see workspace_status)", form, StringComparison.Ordinal);
+            Assert.StartsWith("⚠ 1 project skipped (needs the android workload: Mobile); answers don't cover it. (shown once)", form, StringComparison.Ordinal);
             Assert.DoesNotContain("dotnet restore", form, StringComparison.Ordinal);
             Assert.Contains("base chain: Form → ContainerControl", form, StringComparison.Ordinal);
 

@@ -51,6 +51,13 @@ builder.Services
         o.ServerInstructions = ServerOptions.Instructions;
     })
     .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .WithRequestFilters(filters => filters.AddListToolsFilter(next => async (request, cancellationToken) =>
+    {
+        // Only the list is filtered: the VS Code extension calls change_impact by name.
+        var result = await next(request, cancellationToken).ConfigureAwait(false);
+        result.Tools = [.. result.Tools.Where(t => options.Lists(t.Name))];
+        return result;
+    }));
 
 await builder.Build().RunAsync().ConfigureAwait(false);

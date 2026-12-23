@@ -4,12 +4,12 @@
     "name": "MirzaHB",
     "url": "https://github.com/MirzaHB"
   },
-  "description": "CallThread: a local Roslyn-powered MCP server and skill for navigating C# solutions with fewer tokens.",
+  "description": "Finds exactly who calls or uses any C# symbol, and which endpoints, jobs and messages lead to it, using the Roslyn compiler. Local and read-only.",
   "plugins": [
     {
       "name": "callthread",
       "source": "./plugin",
-      "description": "Compiler-accurate answers about C# solutions via a local Roslyn MCP server.",
+      "description": "Finds exactly who calls or uses any C# symbol, and which endpoints, jobs and messages lead to it, using the Roslyn compiler. Local and read-only.",
       "category": "development",
       "tags": ["csharp", "dotnet", "roslyn", "mcp"]
     }

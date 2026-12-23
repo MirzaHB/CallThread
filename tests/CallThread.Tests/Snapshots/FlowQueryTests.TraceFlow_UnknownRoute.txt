@@ -1,1 +1,1 @@
-No endpoint matches 'DELETE /api/nothing/here'. Use the endpoints tool to list routes.
+No endpoint matches 'DELETE /api/nothing/here'. Routes: GET /api/catalog, DELETE /api/catalog/admin/{name}, GET /api/catalog/{name}, POST /api/orders, GET /api/orders/{id:guid}, POST /api/orders/{id:guid}/reorder, POST /api/quick-buy, PUT /api/returns/{id:guid}/approve, PUT /api/returns/{id:guid}/cancel

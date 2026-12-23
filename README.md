@@ -1,6 +1,6 @@
 # CallThread
 
-A local [MCP](https://modelcontextprotocol.io) server that answers questions about C# solutions using the C# compiler (Roslyn). Claude (or any MCP client) asks things like "who calls `OrderService.PlaceAsync`?" or "what implements `IInventoryClient`?" and gets a short, exact answer instead of grepping and reading whole files.
+**Find every caller of a C# method, exactly.** A local [MCP](https://modelcontextprotocol.io) server that gives Claude (or any MCP client) the C# compiler's answer to "who calls `OrderService.PlaceAsync`?", "what does this rename touch?" and "which user actions reach this code?", including calls through interfaces that text search easily misses.
 
 - **Exact:** answers come from the compiler's semantic model, so there are no false matches from grep and no missed calls made through interfaces.
 - **Small:** results are compact text with a size limit, `path:line` locations and stable symbol ids for follow-up calls.
@@ -76,7 +76,7 @@ See [vscode/README.md](vscode/README.md) for building and running the extension 
 
 ## Check that Claude uses it
 
-Claude only gains from CallThread if it calls the tools instead of grepping. Three nudges push it that way: the tool descriptions and server instructions say which question each tool answers, the plugin's skill gives the rule for C# questions, and the plugin's hook adds a short tip the first time or two Claude greps, globs or reads `.cs` files in a session. To check it works on your repo:
+Claude only gains from CallThread if it calls the tools instead of grepping. Three nudges push it that way: the tool descriptions and server instructions say which question each tool answers, the plugin's skill says when to use them, and the plugin's hook adds a short tip the first time or two Claude searches `.cs` files in a session. To check it works on your repo:
 
 1. In Claude Code, run `/mcp` and confirm `callthread` is connected (with the plugin, `/plugin` also lists the skill and hook).
 2. Ask a few everyday questions without naming the tools, for example "who calls `OrderService.PlaceAsync`?", "what implements `IPaymentGateway`?", "how does `POST /api/orders` work?", "what does my current diff break?".
@@ -87,7 +87,7 @@ Claude only gains from CallThread if it calls the tools instead of grepping. Thr
    python3 scripts/tool-usage.py --project ~/path/to/your/repo --last 3 --verbose
    ```
 
-   For each session it prints the callthread calls by tool, the Grep/Glob/Read/Bash calls that targeted `.cs` files, and the share of those C# lookups that went through CallThread. Mostly callthread calls, with a few Reads of files Claude then edits, is the goal. A session with many `Grep .cs` or `Read .cs` and no callthread calls means Claude ignored it; `--verbose` lists those calls so you can see which questions it grepped for.
+   For each session it prints the callthread calls by tool, the Grep/Glob/Read/Bash calls that targeted `.cs` files, and the share of those C# lookups that went through CallThread. The goal is callthread calls for caller and usage questions, not for everything. If Claude grepped for a method's callers, it ignored the tool; `--verbose` lists those searches.
 
 To see the hook fire, start Claude Code with `claude --debug` and look for the `PreToolUse` hook and its `additionalContext` in the debug output.
 
@@ -145,6 +145,8 @@ Other options: `--max-output <chars>` (default 6000, per tool response) and `--l
 C# in `.razor` and `.cshtml` files is included and shown at its line in that file (`Checkout.razor:101`), and edits to those files are picked up like `.cs` edits. References in other generated files (JSON, configuration binding, protobuf) are counted, not listed.
 
 All tools are read-only. Symbols can be given as a simple name (`OrderService`), a qualified name (`OrderService.PlaceAsync`, `PlaceAsync(OrderRequest)`), or the exact id that results print (`M:Shop.Application.OrderService.PlaceAsync(...)`).
+
+**Five tools are listed by default:** `find_references`, `callers`, `find_symbol`, `get_source` and `trace_flow`. Exact usage and caller lookups are what paid off in live sessions, and a short list makes it easier for the model to choose well. List more with `--tools` (or `CALLTHREAD_TOOLS`): `--tools all`, or `--tools core,endpoints,di_registrations`. Unlisted tools still answer clients that call them by name, as the VS Code extension does with `change_impact`.
 
 | Tool | What it answers |
 | --- | --- |
