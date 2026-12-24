@@ -1,5 +1,5 @@
-using CallThread.Tests.Infrastructure;
 using CallThread.Core.Queries;
+using CallThread.Tests.Infrastructure;
 
 namespace CallThread.Tests;
 

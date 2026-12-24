@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using CallThread.Core.Formatting;
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.FindSymbols;
-using CallThread.Core.Formatting;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Queries;
 

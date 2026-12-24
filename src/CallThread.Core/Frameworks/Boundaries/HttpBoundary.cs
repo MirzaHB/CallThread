@@ -1,7 +1,7 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks.Boundaries;
 
@@ -228,30 +228,30 @@ internal static class StringEval
                     _ => "",
                 }));
             case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AddExpression):
-            {
-                var left = Evaluate(binary.Left, model, ct, depth + 1);
-                var right = Evaluate(binary.Right, model, ct, depth + 1);
-                if (left is null && right is null) return null;
-                return (left ?? Hole(binary.Left)) + (right ?? Hole(binary.Right));
-            }
+                {
+                    var left = Evaluate(binary.Left, model, ct, depth + 1);
+                    var right = Evaluate(binary.Right, model, ct, depth + 1);
+                    if (left is null && right is null) return null;
+                    return (left ?? Hole(binary.Left)) + (right ?? Hole(binary.Right));
+                }
 
             case BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [var only, ..] } creation
                 when model.GetTypeInfo(creation, ct).Type?.Name == "Uri":
                 return Evaluate(only.Expression, model, ct, depth + 1);
             case IdentifierNameSyntax or MemberAccessExpressionSyntax:
-            {
-                var symbol = model.GetSymbolInfo(expression, ct).Symbol;
-                var init = symbol switch
                 {
-                    IFieldSymbol field => FieldInitializer(field, ct),
-                    IPropertySymbol property => PropertyInitializer(property, ct),
-                    ILocalSymbol local => SingleInitializer(local, ct),
-                    _ => null,
-                };
-                if (init is null) return null;
-                var initModel = SameTreeModel(model, init.SyntaxTree);
-                return initModel is null ? null : Evaluate(init, initModel, ct, depth + 1);
-            }
+                    var symbol = model.GetSymbolInfo(expression, ct).Symbol;
+                    var init = symbol switch
+                    {
+                        IFieldSymbol field => FieldInitializer(field, ct),
+                        IPropertySymbol property => PropertyInitializer(property, ct),
+                        ILocalSymbol local => SingleInitializer(local, ct),
+                        _ => null,
+                    };
+                    if (init is null) return null;
+                    var initModel = SameTreeModel(model, init.SyntaxTree);
+                    return initModel is null ? null : Evaluate(init, initModel, ct, depth + 1);
+                }
 
             default:
                 return null;

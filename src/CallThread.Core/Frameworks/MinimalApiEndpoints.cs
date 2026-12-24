@@ -1,7 +1,7 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks;
 
@@ -80,41 +80,41 @@ internal sealed class MinimalApiEndpoints
         switch (expression)
         {
             case InvocationExpressionSyntax invocation when invocation.Expression is MemberAccessExpressionSyntax access:
-            {
-                var name = access.Name.Identifier.ValueText;
-                var inner = await PrefixesAsync(model, access.Expression, depth + 1, ct).ConfigureAwait(false);
-                if (name == "MapGroup" && model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol group && IsAspNetRouting(group))
                 {
-                    var args = ArgumentsByParameter(invocation, group);
-                    var segment = args.TryGetValue("prefix", out var a) ? ConstantString(model, a, ct) ?? "{?}" : "";
-                    return inner.Select(i => i with { Route = RouteText.Combine(i.Route, segment, absoluteWins: false) }).ToList();
+                    var name = access.Name.Identifier.ValueText;
+                    var inner = await PrefixesAsync(model, access.Expression, depth + 1, ct).ConfigureAwait(false);
+                    if (name == "MapGroup" && model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol group && IsAspNetRouting(group))
+                    {
+                        var args = ArgumentsByParameter(invocation, group);
+                        var segment = args.TryGetValue("prefix", out var a) ? ConstantString(model, a, ct) ?? "{?}" : "";
+                        return inner.Select(i => i with { Route = RouteText.Combine(i.Route, segment, absoluteWins: false) }).ToList();
+                    }
+
+                    if (AuthFromCall(name) is { } auth)
+                        return inner.Select(i => i with { Auth = auth }).ToList();
+
+                    // Other fluent calls (WithTags, WithOpenApi, ...) keep the builder they were called on.
+                    return IsFluent(model, invocation, access.Expression, ct) ? inner : [new Prefix("", null)];
                 }
-
-                if (AuthFromCall(name) is { } auth)
-                    return inner.Select(i => i with { Auth = auth }).ToList();
-
-                // Other fluent calls (WithTags, WithOpenApi, ...) keep the builder they were called on.
-                return IsFluent(model, invocation, access.Expression, ct) ? inner : [new Prefix("", null)];
-            }
 
             case IdentifierNameSyntax identifier:
-            {
-                var symbol = model.GetSymbolInfo(identifier, ct).Symbol;
-                if (symbol is ILocalSymbol local)
                 {
-                    var initializer = local.DeclaringSyntaxReferences
-                        .Select(r => r.GetSyntax(ct))
-                        .OfType<VariableDeclaratorSyntax>()
-                        .Select(d => d.Initializer?.Value)
-                        .FirstOrDefault(v => v is not null);
-                    return initializer is null ? [new Prefix("", null)] : await PrefixesAsync(model, initializer, depth + 1, ct).ConfigureAwait(false);
+                    var symbol = model.GetSymbolInfo(identifier, ct).Symbol;
+                    if (symbol is ILocalSymbol local)
+                    {
+                        var initializer = local.DeclaringSyntaxReferences
+                            .Select(r => r.GetSyntax(ct))
+                            .OfType<VariableDeclaratorSyntax>()
+                            .Select(d => d.Initializer?.Value)
+                            .FirstOrDefault(v => v is not null);
+                        return initializer is null ? [new Prefix("", null)] : await PrefixesAsync(model, initializer, depth + 1, ct).ConfigureAwait(false);
+                    }
+
+                    if (symbol is IParameterSymbol parameter && parameter.ContainingSymbol is IMethodSymbol method)
+                        return await PrefixesFromCallersAsync(method, parameter, depth, ct).ConfigureAwait(false);
+
+                    return [new Prefix("", null)];
                 }
-
-                if (symbol is IParameterSymbol parameter && parameter.ContainingSymbol is IMethodSymbol method)
-                    return await PrefixesFromCallersAsync(method, parameter, depth, ct).ConfigureAwait(false);
-
-                return [new Prefix("", null)];
-            }
 
             default:
                 return [new Prefix("", null)];

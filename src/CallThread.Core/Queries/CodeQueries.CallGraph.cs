@@ -1,10 +1,10 @@
 using System.Globalization;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.FindSymbols;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace CallThread.Core.Queries;
 
@@ -393,20 +393,20 @@ public sealed partial class CodeQueries
                         break;
                     case IdentifierNameSyntax identifier when identifier.Parent is not InvocationExpressionSyntax
                         && !(identifier.Parent is MemberAccessExpressionSyntax ma && ma.Name == identifier && ma.Parent is InvocationExpressionSyntax):
-                    {
-                        var info = Resolve(model.GetSymbolInfo(identifier, ct));
-                        if (info is IPropertySymbol property && IsComputed(property))
                         {
-                            symbol = property;
-                            isGetter = true;
-                        }
-                        else if (info is IMethodSymbol { MethodKind: MethodKind.Ordinary } methodGroup && !IsNameOf(identifier))
-                        {
-                            symbol = methodGroup; // method group, e.g. app.MapPost("/x", Handler.Handle)
-                        }
+                            var info = Resolve(model.GetSymbolInfo(identifier, ct));
+                            if (info is IPropertySymbol property && IsComputed(property))
+                            {
+                                symbol = property;
+                                isGetter = true;
+                            }
+                            else if (info is IMethodSymbol { MethodKind: MethodKind.Ordinary } methodGroup && !IsNameOf(identifier))
+                            {
+                                symbol = methodGroup; // method group, e.g. app.MapPost("/x", Handler.Handle)
+                            }
 
-                        break;
-                    }
+                            break;
+                        }
                 }
 
                 if (symbol is null) continue;

@@ -1,4 +1,4 @@
-"""Renders results/REPORT.md from the per-corpus result files."""
+"""Renders .work/results/REPORT.md from the per-corpus result files."""
 
 from __future__ import annotations
 

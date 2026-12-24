@@ -1,8 +1,8 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Impact;
 
@@ -374,60 +374,60 @@ internal static class ChangeMapper
             switch (node)
             {
                 case BaseTypeDeclarationSyntax type:
-                {
-                    if (model.GetDeclaredSymbol(type, ct) is not { } symbol) break;
-                    var (s, e) = Range(type);
-                    var children = type is TypeDeclarationSyntax t
-                        ? t.Members.Select(Range).ToList()
-                        : ((EnumDeclarationSyntax)type).Members.Select(Range).ToList();
-                    result.Add(new Decl(symbol, s, e, true, children));
-                    if (type is EnumDeclarationSyntax en)
                     {
-                        foreach (var member in en.Members)
+                        if (model.GetDeclaredSymbol(type, ct) is not { } symbol) break;
+                        var (s, e) = Range(type);
+                        var children = type is TypeDeclarationSyntax t
+                            ? t.Members.Select(Range).ToList()
+                            : ((EnumDeclarationSyntax)type).Members.Select(Range).ToList();
+                        result.Add(new Decl(symbol, s, e, true, children));
+                        if (type is EnumDeclarationSyntax en)
                         {
-                            if (model.GetDeclaredSymbol(member, ct) is { } m)
+                            foreach (var member in en.Members)
                             {
-                                var (ms, me) = Range(member);
-                                result.Add(new Decl(m, ms, me, false, []));
+                                if (model.GetDeclaredSymbol(member, ct) is { } m)
+                                {
+                                    var (ms, me) = Range(member);
+                                    result.Add(new Decl(m, ms, me, false, []));
+                                }
                             }
                         }
-                    }
 
-                    break;
-                }
+                        break;
+                    }
 
                 case DelegateDeclarationSyntax del when model.GetDeclaredSymbol(del, ct) is { } d:
-                {
-                    var (s, e) = Range(del);
-                    result.Add(new Decl(d, s, e, false, []));
-                    break;
-                }
-
-                case BaseFieldDeclarationSyntax field:
-                {
-                    var (s, e) = Range(field);
-                    foreach (var variable in field.Declaration.Variables)
                     {
-                        if (model.GetDeclaredSymbol(variable, ct) is { } f) result.Add(new Decl(f, s, e, false, []));
+                        var (s, e) = Range(del);
+                        result.Add(new Decl(d, s, e, false, []));
+                        break;
                     }
 
-                    break;
-                }
+                case BaseFieldDeclarationSyntax field:
+                    {
+                        var (s, e) = Range(field);
+                        foreach (var variable in field.Declaration.Variables)
+                        {
+                            if (model.GetDeclaredSymbol(variable, ct) is { } f) result.Add(new Decl(f, s, e, false, []));
+                        }
+
+                        break;
+                    }
 
                 case MemberDeclarationSyntax member when member is not BaseNamespaceDeclarationSyntax and not GlobalStatementSyntax
                                                          && model.GetDeclaredSymbol(member, ct) is { } symbol:
-                {
-                    var (s, e) = Range(member);
-                    result.Add(new Decl(symbol, s, e, false, []));
-                    break;
-                }
+                    {
+                        var (s, e) = Range(member);
+                        result.Add(new Decl(symbol, s, e, false, []));
+                        break;
+                    }
 
                 case GlobalStatementSyntax global when model.GetEnclosingSymbol(global.Statement.SpanStart, ct) is IMethodSymbol main:
-                {
-                    var (s, e) = Range(global);
-                    result.Add(new Decl(main, s, e, false, []));
-                    break;
-                }
+                    {
+                        var (s, e) = Range(global);
+                        result.Add(new Decl(main, s, e, false, []));
+                        break;
+                    }
             }
         }
 

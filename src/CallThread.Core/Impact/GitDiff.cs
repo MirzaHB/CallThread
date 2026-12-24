@@ -56,31 +56,31 @@ public static partial class GitDiff
         switch (scope)
         {
             case "staged":
-            {
-                var old = head ?? EmptyTree;
-                var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, "--cached", old], ct).ConfigureAwait(false);
-                return new DiffSet(gitRoot, Parse(diff), head, head is null ? null : new ImpactBase("HEAD", head), NewFromIndex: true);
-            }
+                {
+                    var old = head ?? EmptyTree;
+                    var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, "--cached", old], ct).ConfigureAwait(false);
+                    return new DiffSet(gitRoot, Parse(diff), head, head is null ? null : new ImpactBase("HEAD", head), NewFromIndex: true);
+                }
 
             case "branch":
-            {
-                if (head is null) throw new GitException("The repository has no commits yet, so there is no branch to compare with.");
-                var (resolvedRef, refCommit) = await ResolveBaseAsync(gitRoot, baseRef, ct).ConfigureAwait(false);
-                var (code, mergeBase, err) = await RunAsync(gitRoot, ["merge-base", "HEAD", refCommit], ct).ConfigureAwait(false);
-                if (code != 0) throw new GitException($"No merge base between HEAD and {resolvedRef}: {err.Trim()}");
-                mergeBase = mergeBase.Trim();
-                var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, mergeBase], ct).ConfigureAwait(false);
-                var files = Parse(diff).Concat(await UntrackedAsync(gitRoot, ct).ConfigureAwait(false)).ToList();
-                return new DiffSet(gitRoot, files, mergeBase, new ImpactBase(resolvedRef, mergeBase), NewFromIndex: false);
-            }
+                {
+                    if (head is null) throw new GitException("The repository has no commits yet, so there is no branch to compare with.");
+                    var (resolvedRef, refCommit) = await ResolveBaseAsync(gitRoot, baseRef, ct).ConfigureAwait(false);
+                    var (code, mergeBase, err) = await RunAsync(gitRoot, ["merge-base", "HEAD", refCommit], ct).ConfigureAwait(false);
+                    if (code != 0) throw new GitException($"No merge base between HEAD and {resolvedRef}: {err.Trim()}");
+                    mergeBase = mergeBase.Trim();
+                    var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, mergeBase], ct).ConfigureAwait(false);
+                    var files = Parse(diff).Concat(await UntrackedAsync(gitRoot, ct).ConfigureAwait(false)).ToList();
+                    return new DiffSet(gitRoot, files, mergeBase, new ImpactBase(resolvedRef, mergeBase), NewFromIndex: false);
+                }
 
             default:
-            {
-                var old = head ?? EmptyTree;
-                var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, old], ct).ConfigureAwait(false);
-                var files = Parse(diff).Concat(await UntrackedAsync(gitRoot, ct).ConfigureAwait(false)).ToList();
-                return new DiffSet(gitRoot, files, head, head is null ? null : new ImpactBase("HEAD", head), NewFromIndex: false);
-            }
+                {
+                    var old = head ?? EmptyTree;
+                    var diff = await RunCheckedAsync(gitRoot, [.. DiffArgs, old], ct).ConfigureAwait(false);
+                    var files = Parse(diff).Concat(await UntrackedAsync(gitRoot, ct).ConfigureAwait(false)).ToList();
+                    return new DiffSet(gitRoot, files, head, head is null ? null : new ImpactBase("HEAD", head), NewFromIndex: false);
+                }
         }
     }
 

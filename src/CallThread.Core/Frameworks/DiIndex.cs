@@ -1,7 +1,7 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks;
 
@@ -228,34 +228,34 @@ public sealed class DiIndex
         switch (name)
         {
             case "AddScoped" or "AddSingleton" or "AddTransient" or "TryAddScoped" or "TryAddSingleton" or "TryAddTransient":
-            {
-                var lifetime = name[(isTry ? "TryAdd".Length : "Add".Length)..];
-                return ServiceRegistration(typeArgs, args, lifetime, model, location, Kind, ct);
-            }
-
-            case "TryAddEnumerable" or "TryAdd":
-            {
-                // TryAddEnumerable(ServiceDescriptor.Transient<IFoo, Foo>())
-                if (args.FirstOrDefault()?.Expression is InvocationExpressionSyntax inner
-                    && model.GetSymbolInfo(inner, ct).Symbol is IMethodSymbol descriptor
-                    && descriptor.ContainingType?.ToDisplayString() == ServiceDescriptorName
-                    && descriptor.Name is "Scoped" or "Singleton" or "Transient")
                 {
-                    var innerTypeArgs = descriptor.TypeArguments.OfType<INamedTypeSymbol>().ToArray();
-                    var innerArgs = inner.ArgumentList.Arguments.ToArray();
-                    var kindName = name == "TryAddEnumerable" ? "enumerable" : null;
-                    return ServiceRegistration(innerTypeArgs, innerArgs, descriptor.Name, model, location,
-                        k => kindName ?? "try-" + k, ct);
+                    var lifetime = name[(isTry ? "TryAdd".Length : "Add".Length)..];
+                    return ServiceRegistration(typeArgs, args, lifetime, model, location, Kind, ct);
                 }
 
-                return null;
-            }
+            case "TryAddEnumerable" or "TryAdd":
+                {
+                    // TryAddEnumerable(ServiceDescriptor.Transient<IFoo, Foo>())
+                    if (args.FirstOrDefault()?.Expression is InvocationExpressionSyntax inner
+                        && model.GetSymbolInfo(inner, ct).Symbol is IMethodSymbol descriptor
+                        && descriptor.ContainingType?.ToDisplayString() == ServiceDescriptorName
+                        && descriptor.Name is "Scoped" or "Singleton" or "Transient")
+                    {
+                        var innerTypeArgs = descriptor.TypeArguments.OfType<INamedTypeSymbol>().ToArray();
+                        var innerArgs = inner.ArgumentList.Arguments.ToArray();
+                        var kindName = name == "TryAddEnumerable" ? "enumerable" : null;
+                        return ServiceRegistration(innerTypeArgs, innerArgs, descriptor.Name, model, location,
+                            k => kindName ?? "try-" + k, ct);
+                    }
+
+                    return null;
+                }
 
             case "AddHostedService" when typeArgs.Length == 1:
-            {
-                var hostedService = model.Compilation.GetTypeByMetadataName("Microsoft.Extensions.Hosting.IHostedService");
-                return new DiRegistration(hostedService ?? typeArgs[0], typeArgs[0], "Singleton", "hosted", location, null);
-            }
+                {
+                    var hostedService = model.Compilation.GetTypeByMetadataName("Microsoft.Extensions.Hosting.IHostedService");
+                    return new DiRegistration(hostedService ?? typeArgs[0], typeArgs[0], "Singleton", "hosted", location, null);
+                }
 
             case "AddHttpClient" when typeArgs.Length >= 1:
                 return new DiRegistration(typeArgs[0], typeArgs.Length > 1 ? typeArgs[1] : typeArgs[0], "Transient", "http-client", location, null);

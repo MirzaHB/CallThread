@@ -1,47 +1,66 @@
-# CallThread token benchmarks (M5)
+# Benchmarks
 
-Measures how many tokens and tool calls Claude spends answering realistic questions about a C# codebase
-**with CallThread** versus **with grep and file reads only**, on the repo's fixture and two real open-source
-solutions. Latest results: [results/REPORT.md](results/REPORT.md). What they mean for the server:
-[FINDINGS.md](FINDINGS.md).
+Two different things live here:
 
-## Run it
+- **`live.py`** asks real Claude Code sessions the same questions with and without CallThread. This is the evidence.
+- **`run.py`** plays scripted tool calls against the server. It is useful for noticing when an answer grows, and says
+  nothing about savings.
 
-Needs the .NET 10 SDK, git, Python 3.10+ (standard library only) and network access for the first run
-(shallow-clones two repos at pinned commits into `benchmarks/.work/`, about 200 MB, and restores their NuGet
-packages into your usual NuGet cache, which can take a few GB if you have none of them yet).
+## Results
+
+Cost of a session with CallThread compared with the same questions without it, December 2026:
+
+| Test | Model | Sessions (with / without) | Cost | Likely range |
+| --- | --- | ---: | ---: | --- |
+| **"Who calls this?", nopCommerce** ([rules set beforehand](callers-test.md)) | Sonnet 5.6 | 3 / 3 | **−17%** | −21% to −11% |
+| Mixed questions, eShop and nopCommerce | Sonnet 5.6 | 16 / 20 | −6% | −11% to no change |
+| Mixed questions, eShop and nopCommerce | Opus 5.5 and 5.6 | 4 / 4 | +2% | too few to say |
+
+- **Correctness was about the same.** Both models found nearly every expected fact by grep alone.
+- **What helps is exactness:** callers, usages, overloads and renames. Broad "how does this work" questions showed no
+  reliable saving.
+- **Claude's C# language-server plugin** was compared too (4 of the 20 sessions without CallThread). Claude never called its
+  lookup tool in 19 questions, so those sessions amount to more grep sessions.
+
+### The 79% that wasn't
+
+The first benchmark was `run.py`. It compared scripted CallThread calls with an idealised script of greps and file reads and
+reported 79 to 81% fewer tokens. Live sessions showed why that was wrong: a real model greps in a few well-aimed commands,
+checks answers it already has, and spends much of its budget on things no search tool affects, such as its own context and
+writing the reply. The scripted percentages are no longer reported anywhere.
+
+## Running live sessions
+
+**This spends real usage**, so it prints the number of sessions and stops unless you pass `--yes`.
 
 ```bash
-python3 benchmarks/run.py                          # build the server, run every corpus, write results/
-python3 benchmarks/run.py --corpus eshop           # one corpus (REPORT.md still covers all result files)
-python3 benchmarks/run.py --question es-flow-cancel-order --corpus eshop
-python3 benchmarks/run.py --tokenizer anthropic    # exact token counts, needs ANTHROPIC_API_KEY
-python3 benchmarks/run.py --server callthread     # benchmark an installed build instead of this repo's source
-python3 benchmarks/run.py --report-only            # re-render REPORT.md from results/*.json
-python3 -m unittest discover -s benchmarks/tests   # harness self-tests (no .NET needed)
-```
-
-A full run takes about 90 seconds once the corpora are cached. `results/` is meant to be committed so changes
-in the numbers show up in review; full tool outputs (which include third-party source text) are kept in
-`.work/results-full/` only.
-
-## Live sessions
-
-`live.py` asks real Claude Code sessions the questions in `questions/live.json`, with and without CallThread, and
-checks each answer against a list of expected facts. **It spends real usage**, so it only prints the session count
-unless you pass `--yes`.
-
-```bash
-python3 benchmarks/live.py --corpus eshop --reps 3 --yes
-python3 benchmarks/live.py --corpus nopcommerce --reps 3 --yes
-python3 benchmarks/live.py --arm spannercg=spannercg.mcp.json --yes   # compare with another MCP server
+python3 benchmarks/live.py --corpus nopcommerce --set callers --reps 3 --model claude-sonnet-5-6 --yes
+python3 benchmarks/live.py --arm other=other.mcp.json --yes              # another MCP server as an extra arm
+python3 benchmarks/live.py --plugin-arm csharp-lsp=path/to/plugin --yes  # a Claude Code plugin as an extra arm
 python3 benchmarks/live.py --report-only
 ```
 
-One process answers all questions of a session, so the solution loads once. `total_cost_usd` is a running total for
-the session: use the last value (or differences), never the sum. Results go to `.work/live/`.
+It needs the .NET 10 SDK, git and Claude Code. The first run clones eShop and nopCommerce at pinned commits into `.work/`.
 
-## What is measured
+- One process answers all questions of a session, so the solution loads once, as in normal use.
+- The order of the arms rotates, so drift and warm caches favour none of them.
+- Answers are checked against the facts in `questions/live.json`. The patterns can be too strict about names: read an answer
+  before counting it as wrong.
+- `total_cost_usd` is a running total for the session. Use the last value, never the sum.
+
+`data/` has the answers, costs and token counts behind the callers test.
+
+## Checking response sizes
+
+```bash
+python3 benchmarks/run.py                 # every corpus, about 90 seconds once cached
+python3 benchmarks/run.py --corpus eshop --question es-flow-cancel-order
+python3 -m unittest discover -s benchmarks/tests
+```
+
+Results go to `.work/results/`.
+
+### What it measures
 
 Each question in `questions/<corpus>.json` has two scripted plans that end with the same answer:
 
@@ -62,59 +81,7 @@ For each plan the harness records:
 The one-time cost of CallThread's tool definitions and instructions (about 5.4k tokens with 19 tools, sent once per session)
 is reported separately with a break-even point.
 
-## Keeping the comparison fair
-
-The scripts are written to favour the baseline, so the savings are a lower bound:
-
-- **The baseline is an idealised expert.** It never takes a wrong turn, never repeats a search, and knows which
-  files to open. It often uses a sharper pattern than a model would start with (e.g. `orderRepository.GetAsync(`
-  rather than `GetAsync`, which matches 58 lines on eShop).
-- **It reads as little as it can.** Files up to 300 lines are read whole; in bigger files it reads from the header
-  of the method that contains the hit down to 10 lines past it (`ReadHits` in [run.py](run.py)). Real agents
-  usually read whole files.
-- **Cheap output format.** Paths are relative (Claude Code prints absolute paths, which cost more) and the noisy
-  MAUI projects in eShop are left out of the baseline's searches as well as the solution.
-- **The CallThread plan pays for its rough edges.** Where an answer stops short (a call tree that can't follow a
-  message wrapper, `callers` stopping at a MediatR handler), the follow-up calls a model would make are in the plan
-  and counted.
-- **Control cases are included**: questions where one grep already answers (implementations listed on the class
-  line, one-file hierarchies). They show where the server does *not* save much.
-
-## Caveats
-
-- **Scripted, not live.** The plans are what a competent agent would do, written by hand. They don't capture a
-  live model's detours (which mostly cost the baseline more) or whether a model actually picks CallThread over
-  grep. A live A/B mode (Claude Code headless, with and without the MCP server, reading token usage from its JSON
-  output) would measure that and is the natural next step; it needs an API key and is not built yet.
-- **Token counts are estimates by default** (characters ÷ 3.5). Both sides use the same counter, so ratios are
-  reliable; use `--tokenizer anthropic` for exact numbers.
-- **Question selection.** 22 questions across 6 kinds, chosen by us. Each question's notes explain its plan.
-- **SDK pins.** eShop and nopCommerce pin newer .NET 10 SDK feature bands than some machines have; the harness
-  points the scratch checkout's `global.json` at the newest installed 10.x SDK and records that in the report.
-- **Restore matters.** Without `dotnet restore`, Roslyn can't resolve package references, calls don't bind, and
-  queries come back *empty instead of failing*. The harness restores every corpus and records the server's
-  compile-error count with each run.
-
-## Layout
-
-```
-run.py                entry point: prepare corpora, run both plans, score, write results
-corpora.json          the codebases: path or repo + pinned commit, solution, projects/folders left out,
-                      extra server_args (SampleShop runs with --no-index so the fixture stays clean)
-questions/*.json      questions, plans and expected facts per corpus
-benchlib/
-  mcp_client.py       minimal stdio MCP client
-  baseline.py         Grep / Glob / Read emulation
-  corpora.py          checkout, SDK pin, solution filter, restore, MSBuild isolation
-  scoring.py          answer checks: facts and locations
-  tokens.py           approx and Anthropic token counters
-  report.py           results/REPORT.md
-tests/                harness self-tests
-results/              REPORT.md and per-corpus JSON (token counts and locations, no source text)
-.work/                git-ignored: corpora checkouts, full outputs, token cache
-```
-
-## Adding a question
+### Adding a question
 
 Add an entry to `questions/<corpus>.json`:
 

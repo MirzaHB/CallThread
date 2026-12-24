@@ -1,6 +1,6 @@
+using CallThread.Tests.Infrastructure;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
-using CallThread.Tests.Infrastructure;
 
 namespace CallThread.Tests;
 

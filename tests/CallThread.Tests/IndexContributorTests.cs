@@ -1,10 +1,10 @@
-using Microsoft.Data.Sqlite;
 using CallThread.Core.Queries;
 using CallThread.Core.Symbols;
 using CallThread.Core.Workspace;
 using CallThread.Index;
 using CallThread.Index.Contributors;
 using CallThread.Tests.Infrastructure;
+using Microsoft.Data.Sqlite;
 
 namespace CallThread.Tests;
 

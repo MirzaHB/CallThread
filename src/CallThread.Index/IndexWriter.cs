@@ -1,5 +1,5 @@
-using Microsoft.Data.Sqlite;
 using CallThread.Core.Frameworks;
+using Microsoft.Data.Sqlite;
 
 namespace CallThread.Index;
 

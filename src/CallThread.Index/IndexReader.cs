@@ -1,8 +1,8 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
 using CallThread.Core.Queries;
+using Microsoft.Data.Sqlite;
 
 namespace CallThread.Index;
 

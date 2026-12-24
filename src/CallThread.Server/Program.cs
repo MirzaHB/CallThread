@@ -1,12 +1,12 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using CallThread.Core.Queries;
 using CallThread.Core.Workspace;
 using CallThread.Index;
 using CallThread.Index.Contributors;
 using CallThread.Server;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 // Build an empty host on purpose: the default builder would read appsettings.json from the
 // working directory, which is the user's project, not ours.

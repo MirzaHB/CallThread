@@ -6,8 +6,8 @@ using CallThread.Tests.Infrastructure;
 namespace CallThread.Tests;
 
 /// <summary>
-/// trace_flow follows an HttpClient call to the endpoint that serves it (field test: eShop's
-/// WebApp → Ordering.API hop ended at "[HTTP out] HttpClient.SendAsync").
+/// trace_flow follows an HttpClient call to the endpoint that serves it instead of
+/// ending at "[HTTP out] HttpClient.SendAsync".
 /// </summary>
 /// <remarks>The fixture lives outside tests/fixtures so solution discovery there still finds only SampleShop.</remarks>
 public sealed class HttpBoundaryTests

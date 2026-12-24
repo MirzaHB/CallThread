@@ -330,7 +330,6 @@ public static partial class SymbolResolver
         return true;
     }
 
-    /// <summary>When a name hits both a type and members (e.g. a property named like a type), keep the types.</summary>
     /// <summary>
     /// "IHandler" matching both IHandler and IHandler&lt;T&gt; (same namespace, differing only by arity)
     /// almost always means the generic one, which is what implementations and usages are written against.
@@ -348,6 +347,7 @@ public static partial class SymbolResolver
         return maxArity == 0 ? symbols : [.. types.Where(t => t.Arity == maxArity)];
     }
 
+    /// <summary>When a name hits both a type and members (e.g. a property named like a type), keep the types.</summary>
     private static List<ISymbol> PreferSourceAndTypes(List<ISymbol> symbols)
     {
         var types = symbols.Where(s => s is INamedTypeSymbol).ToList();

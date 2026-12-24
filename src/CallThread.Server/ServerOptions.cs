@@ -1,8 +1,8 @@
 using System.Reflection;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using CallThread.Core.Workspace;
 using CallThread.Index;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace CallThread.Server;
 

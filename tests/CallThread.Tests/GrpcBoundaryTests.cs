@@ -7,7 +7,7 @@ namespace CallThread.Tests;
 
 /// <summary>
 /// trace_flow follows a generated gRPC client call to the server class overriding the generated
-/// base (field test: eShop's WebApp → Basket.API stopped at BasketGrpc.cs [generated]).
+/// base, instead of stopping at the generated client.
 /// </summary>
 /// <remarks>The fixture lives outside tests/fixtures so solution discovery there still finds only SampleShop.</remarks>
 public sealed class GrpcBoundaryTests : IAsyncLifetime

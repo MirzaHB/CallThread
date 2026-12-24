@@ -1,6 +1,6 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks;
 
@@ -86,14 +86,14 @@ public sealed class EfModelIndex
                                                && FindContextBase(property.ContainingType) is not null:
                 return new EfAccess("dbset", entity, property.ContainingType);
             case IMethodSymbol method when FindContextBase(method.ContainingType) is not null || IsDbContextType(method.ContainingType):
-            {
-                var context = method.ReceiverType as INamedTypeSymbol ?? method.ContainingType;
-                if (method.Name is "SaveChanges" or "SaveChangesAsync")
-                    return new EfAccess("save", null, context);
-                if (method.Name == "Set" && method.TypeArguments is [INamedTypeSymbol setEntity])
-                    return new EfAccess("dbset", setEntity, context);
-                return null;
-            }
+                {
+                    var context = method.ReceiverType as INamedTypeSymbol ?? method.ContainingType;
+                    if (method.Name is "SaveChanges" or "SaveChangesAsync")
+                        return new EfAccess("save", null, context);
+                    if (method.Name == "Set" && method.TypeArguments is [INamedTypeSymbol setEntity])
+                        return new EfAccess("dbset", setEntity, context);
+                    return null;
+                }
             default:
                 return null;
         }

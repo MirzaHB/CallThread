@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Frameworks;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Queries;
 
@@ -61,18 +61,18 @@ public sealed partial class CodeQueries
                 case ITypeParameterSymbol p:
                     return _map.TryGetValue(KeyOf(p), out var bound) ? bound : p;
                 case INamedTypeSymbol { IsGenericType: true } named when named.ContainingType is not { IsGenericType: true }:
-                {
-                    var args = named.TypeArguments.Select(Substitute).ToArray();
-                    if (args.SequenceEqual(named.TypeArguments, SymbolEqualityComparer.Default)) return named;
-                    try
                     {
-                        return named.ConstructedFrom.Construct(args);
+                        var args = named.TypeArguments.Select(Substitute).ToArray();
+                        if (args.SequenceEqual(named.TypeArguments, SymbolEqualityComparer.Default)) return named;
+                        try
+                        {
+                            return named.ConstructedFrom.Construct(args);
+                        }
+                        catch (ArgumentException)
+                        {
+                            return named;
+                        }
                     }
-                    catch (ArgumentException)
-                    {
-                        return named;
-                    }
-                }
 
                 default:
                     return type;

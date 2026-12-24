@@ -22,8 +22,8 @@ is exact rather than text matching. Frontend links matched by URL are marked as 
 
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download).
 - A C# solution in a git repository, that restores (`dotnet restore`).
-- A CallThread server with the `change_impact` tool (milestone M4 or later). With an older
-  server the view lists your changed files and says why. `CallThread: Show Demo Data`
+- A CallThread server with the `change_impact` tool. Without
+  it the view lists your changed files and says why. `CallThread: Show Demo Data`
   shows the full view on sample data.
 - Until CallThread is published on NuGet, point the extension at a local build (see below).
 

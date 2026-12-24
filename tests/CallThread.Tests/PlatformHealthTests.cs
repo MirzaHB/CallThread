@@ -8,7 +8,7 @@ namespace CallThread.Tests;
 
 /// <summary>
 /// Projects that fail for platform or workload reasons get the right advice, not "run dotnet restore"
-/// (field test: WPF projects on macOS, MAUI projects without the workload).
+/// (WPF projects on macOS, MAUI projects without the workload).
 /// </summary>
 /// <remarks>The fixture lives outside tests/fixtures so solution discovery there still finds only SampleShop.</remarks>
 public sealed class PlatformHealthTests
@@ -23,7 +23,7 @@ public sealed class PlatformHealthTests
         var dir = CopyFixture();
         try
         {
-            // Like the field test: restore what can be restored, with Windows targeting on.
+            // Restore what can be restored, with Windows targeting on.
             await RunAsync("dotnet", "restore src/Desktop/Desktop.csproj -p:EnableWindowsTargeting=true --verbosity quiet", dir);
             var queries = await LoadAsync(dir);
 

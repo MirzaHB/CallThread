@@ -1,6 +1,6 @@
 using System.Xml.Linq;
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Index;
 

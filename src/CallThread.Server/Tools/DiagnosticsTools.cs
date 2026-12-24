@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using ModelContextProtocol.Server;
 using CallThread.Core.Queries;
+using ModelContextProtocol.Server;
 
 namespace CallThread.Server.Tools;
 

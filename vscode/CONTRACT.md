@@ -1,9 +1,8 @@
 # `change_impact` contract (schema version 1)
 
 This is the contract between the CallThread MCP server and the VS Code extension
-for the `change_impact` tool (PLAN.md §5b, milestone M4). The server implements it
-(since main 9669a0a), and `test/e2e.test.ts` checks the two against each other on
-SampleShop. Changes to the shape bump `schemaVersion`.
+for the `change_impact` tool. `test/e2e.test.ts` checks the two against each other on
+the SampleShop fixture. Changes to the shape bump `schemaVersion`.
 
 The TypeScript source of truth is `src/contract.ts` (types plus a runtime
 validator the extension applies to every response).
@@ -21,7 +20,7 @@ Tool name: `change_impact`. All arguments are optional.
 | `calleeDepth` | int | `1` | Hops walked down (callees, DI resolutions, EF entities). |
 | `maxNodes` | int | `200` | Node budget. Over budget, drop the farthest nodes first and set `truncated`. Changed nodes are always kept, even past the budget. |
 | `includeTests` | bool | `false` | Include callers in test projects. |
-| `format` | `"json"` \| `"text"` | `"text"` | `json` returns this contract. `text` is the compact tree for Claude (PLAN.md §5b) and is not covered here. |
+| `format` | `"json"` \| `"text"` | `"text"` | `json` returns this contract. `text` is the compact tree for Claude and is not covered here. |
 
 ```ts
 interface FileChange {
@@ -145,6 +144,7 @@ These settle cases the shapes above leave open.
 
 ## Discovery
 
-The extension calls `tools/list` after connecting. If `change_impact` is missing
-(server older than M4) it falls back to listing changed files from git with no
+The server lists only its core tools by default, so the extension starts it with
+`CALLTHREAD_TOOLS=change_impact` and calls `tools/list` after connecting. If the tool is
+missing it falls back to listing changed files from git with no
 symbol mapping, and offers the bundled demo data so the UI can be explored.

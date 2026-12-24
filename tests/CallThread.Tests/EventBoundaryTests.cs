@@ -7,7 +7,7 @@ namespace CallThread.Tests;
 
 /// <summary>
 /// C# events (<c>E += handler</c>, <c>E?.Invoke()</c>) and SignalR (client InvokeAsync ↔ hub method,
-/// hub SendAsync ↔ client .On) followed by trace_flow; shapes from the field test's event-driven radar app.
+/// hub SendAsync ↔ client .On) followed by trace_flow, in an event-driven radar app.
 /// </summary>
 /// <remarks>The fixture lives outside tests/fixtures so solution discovery there still finds only SampleShop.</remarks>
 public sealed class EventBoundaryTests(EventsFixture fixture) : IClassFixture<EventsFixture>

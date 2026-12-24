@@ -1,12 +1,12 @@
 using System.Globalization;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
-using Microsoft.Data.Sqlite;
 using CallThread.Core.Queries;
 using CallThread.Core.Symbols;
 using CallThread.Core.Workspace;
 using CallThread.Index;
 using CallThread.Tests.Infrastructure;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+using Microsoft.Data.Sqlite;
 
 namespace CallThread.Tests;
 

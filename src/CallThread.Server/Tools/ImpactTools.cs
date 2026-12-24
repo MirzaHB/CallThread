@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Text.Json;
-using ModelContextProtocol.Protocol;
-using ModelContextProtocol.Server;
 using CallThread.Core.Impact;
 using CallThread.Core.Queries;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace CallThread.Server.Tools;
 

@@ -1,7 +1,7 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.FindSymbols;
 using CallThread.Core.Formatting;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace CallThread.Core.Queries;
 
@@ -281,7 +281,6 @@ public sealed partial class CodeQueries
         RenderTree(o, root, "  ");
     }
 
-    /// <summary>"Name  path:line" with [test]/[abstract] tags; ids only on the root line keep trees short.</summary>
     /// <summary>"Name (path:line) [abstract]" for inline lists; library types are just named.</summary>
     private static string InlineLabel(SolutionView view, ISymbol symbol)
     {

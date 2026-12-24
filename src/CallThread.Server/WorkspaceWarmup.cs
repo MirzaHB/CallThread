@@ -1,8 +1,8 @@
+using CallThread.Core.Queries;
+using CallThread.Core.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using CallThread.Core.Queries;
-using CallThread.Core.Workspace;
 
 namespace CallThread.Server;
 

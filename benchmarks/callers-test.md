@@ -1,6 +1,6 @@
 # "Who calls this?" test: rules set before running
 
-Written and committed before any session was run. Earlier sessions suggested CallThread makes "who calls or uses
+Everything above "Result" was written and committed before any session was run. Earlier sessions suggested CallThread makes "who calls or uses
 this?" questions about 14% cheaper on Sonnet, but that group was picked after seeing some results. This test
 checks the claim on new questions.
 
@@ -14,10 +14,12 @@ checks the claim on new questions.
   the session itself fails to run.
 
 ```bash
-python3 benchmarks/live.py --corpus nopcommerce --set callers --reps 3 --model claude-sonnet-5-6 --tag warm --yes
+python3 benchmarks/live.py --corpus nopcommerce --set callers --reps 3 --model claude-sonnet-5-6 --yes
 ```
 
-## Result (2026-12-23, commit `5b527af`): pass
+## Result (2026-12-23): pass
+
+The answers and costs are in [data/callers-2026-12-23.json](data/callers-2026-12-23.json).
 
 | Mean per session (8 questions) | CallThread | Without | Difference |
 | --- | ---: | ---: | ---: |

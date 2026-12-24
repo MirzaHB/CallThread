@@ -1,9 +1,9 @@
+using CallThread.Core.Symbols;
+using CallThread.Core.Workspace;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using CallThread.Core.Symbols;
-using CallThread.Core.Workspace;
 
 namespace CallThread.Index;
 

@@ -1,6 +1,6 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks.Boundaries;
 

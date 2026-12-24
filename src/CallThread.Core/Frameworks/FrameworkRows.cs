@@ -1,14 +1,13 @@
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Formatting;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Frameworks;
 
-/// <summary>
-/// Plain-data forms of the framework facts (endpoints, DI registrations, messages). The live tools
-/// render from these, and the SQLite index stores and renders the same rows, so a cold-start answer
-/// is the same text as the live one.
-/// </summary>
+// Plain-data forms of the framework facts (endpoints, DI registrations, messages). The live tools render from
+// these, and the SQLite index stores and renders the same rows, so a cold-start answer is the same text as the
+// live one.
+
 /// <summary>One endpoint; Location is "path:line" as the tools print it.</summary>
 public sealed record EndpointRow(
     string Verb, string Route, string? HandlerId, string HandlerDisplay, string Kind,

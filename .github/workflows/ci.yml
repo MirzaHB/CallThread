@@ -39,9 +39,38 @@ jobs:
       - name: Test
         run: dotnet test --project tests/CallThread.Tests --no-build -c Release
 
+  checks:
+    name: Formatting, benchmark tools and VS Code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+
+      - name: Check formatting
+        run: dotnet format CallThread.slnx --verify-no-changes
+
+      - name: Test the benchmark tools
+        run: python3 -m unittest discover -s benchmarks/tests
+
+      - name: Check and build the extension
+        working-directory: vscode
+        run: |
+          npm ci
+          npm run check
+          node esbuild.mjs --production
+
   pack:
     name: Pack
-    needs: build-test
+    needs: [build-test, checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

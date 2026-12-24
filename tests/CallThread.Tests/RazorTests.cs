@@ -7,7 +7,7 @@ namespace CallThread.Tests;
 
 /// <summary>
 /// Code in .razor files is found and shown at its .razor line, and other generated code doesn't crowd out
-/// answers (live eShop sessions went back to grep for both).
+/// answers.
 /// </summary>
 public sealed class RazorTests : IAsyncLifetime
 {

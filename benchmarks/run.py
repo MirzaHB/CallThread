@@ -7,7 +7,7 @@ For each question in questions/<corpus>.json it runs two scripted plans against 
 * ``baseline``: Grep/Glob/Read calls a model would make without the server (emulated, see benchlib/baseline.py).
 
 It counts the tokens each plan adds to the model's context, the number of tool calls, and checks that the
-evidence each plan gathered contains the answer. Results go to results/<corpus>.json and results/REPORT.md.
+evidence each plan gathered contains the answer. Results go to .work/results/.
 
 Usage:
     python3 benchmarks/run.py                       # every corpus in corpora.json
@@ -40,7 +40,7 @@ from benchlib.mcp_client import McpStdioClient  # noqa: E402
 from benchlib.tokens import make_counter  # noqa: E402
 
 WORK_DIR = BENCH_DIR / ".work"
-RESULTS_DIR = BENCH_DIR / "results"
+RESULTS_DIR = BENCH_DIR / ".work" / "results"
 BUILTIN_TOOLS = {"Grep", "Glob", "Read"}
 SERVER_DLL = REPO_ROOT / "src/CallThread.Server/bin/Release/net10.0/callthread.dll"
 

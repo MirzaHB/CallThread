@@ -118,7 +118,8 @@ export class CallThreadServer {
     if (this.disposed) throw new ServerStartError("server was disposed", "");
     const { command, args, cwd } = this.opts;
     this.opts.log?.(`Starting ${command} ${args.join(" ")} (cwd ${cwd})`);
-    const env: Record<string, string> = {};
+    // The server lists only its core tools unless asked for others.
+    const env: Record<string, string> = { CALLTHREAD_TOOLS: CHANGE_IMPACT_TOOL };
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
     Object.assign(env, this.opts.env);
 

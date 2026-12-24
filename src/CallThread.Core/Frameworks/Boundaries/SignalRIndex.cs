@@ -1,6 +1,6 @@
+using CallThread.Core.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using CallThread.Core.Symbols;
 
 namespace CallThread.Core.Frameworks.Boundaries;
 
@@ -106,52 +106,52 @@ public sealed class SignalRIndex
                     switch (node)
                     {
                         case ClassDeclarationSyntax { BaseList: not null } cls:
-                        {
-                            model ??= await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-                            if (model?.GetDeclaredSymbol(cls, ct) is not INamedTypeSymbol type || !IsHub(type, out var client)) break;
-                            if (client is not null) clients.Add(SymbolText.Id(client.OriginalDefinition));
-                            if (!seenHubs.Add(SymbolText.Id(type))) break;
-                            foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
                             {
-                                if (m is not { MethodKind: MethodKind.Ordinary, DeclaredAccessibility: Accessibility.Public, IsStatic: false }) continue;
-                                var name = m.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "HubMethodNameAttribute")
-                                    ?.ConstructorArguments.FirstOrDefault().Value as string ?? m.Name;
-                                methods.Add(new HubMethod(type, m, name));
-                            }
+                                model ??= await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+                                if (model?.GetDeclaredSymbol(cls, ct) is not INamedTypeSymbol type || !IsHub(type, out var client)) break;
+                                if (client is not null) clients.Add(SymbolText.Id(client.OriginalDefinition));
+                                if (!seenHubs.Add(SymbolText.Id(type))) break;
+                                foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
+                                {
+                                    if (m is not { MethodKind: MethodKind.Ordinary, DeclaredAccessibility: Accessibility.Public, IsStatic: false }) continue;
+                                    var name = m.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "HubMethodNameAttribute")
+                                        ?.ConstructorArguments.FirstOrDefault().Value as string ?? m.Name;
+                                    methods.Add(new HubMethod(type, m, name));
+                                }
 
-                            break;
-                        }
+                                break;
+                            }
 
                         case InvocationExpressionSyntax invocation:
-                        {
-                            var invoked = invocation.Expression switch
                             {
-                                MemberAccessExpressionSyntax { Name: var n } => n.Identifier.ValueText,
-                                _ => null,
-                            };
-                            if (invoked is not ("MapHub" or "On")) break;
-                            model ??= await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-                            if (model?.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol method) break;
-                            if (!seenSites.Add((invocation.SyntaxTree.FilePath, invocation.SpanStart))) break;
+                                var invoked = invocation.Expression switch
+                                {
+                                    MemberAccessExpressionSyntax { Name: var n } => n.Identifier.ValueText,
+                                    _ => null,
+                                };
+                                if (invoked is not ("MapHub" or "On")) break;
+                                model ??= await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+                                if (model?.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol method) break;
+                                if (!seenSites.Add((invocation.SyntaxTree.FilePath, invocation.SpanStart))) break;
 
-                            var args = invocation.ArgumentList.Arguments;
-                            if (invoked == "MapHub" && method.TypeArguments is [INamedTypeSymbol hub] && args.Count > 0
-                                && model.GetConstantValue(args[0].Expression, ct).Value is string path)
-                            {
-                                var key = SymbolText.Id(hub.OriginalDefinition);
-                                if (!routes.TryGetValue(key, out var list)) routes[key] = list = [];
-                                if (!list.Contains(path, StringComparer.Ordinal)) list.Add(path);
-                            }
-                            else if (invoked == "On" && IsClientNamespace((method.ReducedFrom ?? method).ContainingNamespace) && args.Count >= 2
-                                     && model.GetConstantValue(args[0].Expression, ct).Value is string eventName)
-                            {
-                                var registrar = EventIndex.EnclosingMember(model.GetEnclosingSymbol(invocation.SpanStart, ct));
-                                var handler = EventIndex.ResolveHandler(args[^1].Expression, model, registrar, ct);
-                                handlers.Add(new HubClientHandler(eventName, handler, registrar, invocation.GetLocation()));
-                            }
+                                var args = invocation.ArgumentList.Arguments;
+                                if (invoked == "MapHub" && method.TypeArguments is [INamedTypeSymbol hub] && args.Count > 0
+                                    && model.GetConstantValue(args[0].Expression, ct).Value is string path)
+                                {
+                                    var key = SymbolText.Id(hub.OriginalDefinition);
+                                    if (!routes.TryGetValue(key, out var list)) routes[key] = list = [];
+                                    if (!list.Contains(path, StringComparer.Ordinal)) list.Add(path);
+                                }
+                                else if (invoked == "On" && IsClientNamespace((method.ReducedFrom ?? method).ContainingNamespace) && args.Count >= 2
+                                         && model.GetConstantValue(args[0].Expression, ct).Value is string eventName)
+                                {
+                                    var registrar = EventIndex.EnclosingMember(model.GetEnclosingSymbol(invocation.SpanStart, ct));
+                                    var handler = EventIndex.ResolveHandler(args[^1].Expression, model, registrar, ct);
+                                    handlers.Add(new HubClientHandler(eventName, handler, registrar, invocation.GetLocation()));
+                                }
 
-                            break;
-                        }
+                                break;
+                            }
                     }
                 }
             }

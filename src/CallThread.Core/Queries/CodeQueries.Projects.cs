@@ -1,8 +1,8 @@
 using System.Xml.Linq;
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Formatting;
 using CallThread.Core.Symbols;
 using CallThread.Core.Workspace;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Queries;
 

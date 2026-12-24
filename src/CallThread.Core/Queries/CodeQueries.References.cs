@@ -1,7 +1,7 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.FindSymbols;
 using CallThread.Core.Formatting;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace CallThread.Core.Queries;
 
@@ -289,61 +289,61 @@ public sealed partial class CodeQueries
         switch (target)
         {
             case INamedTypeSymbol { TypeKind: TypeKind.Interface } iface:
-            {
-                var impls = SymbolResolver.Dedupe(
-                    await SymbolFinder.FindImplementationsAsync(iface, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
-                var derived = SymbolResolver.Dedupe(
-                    await SymbolFinder.FindDerivedInterfacesAsync(iface, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
-                o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
-                RenderGrouped(view, o, impls.OfType<INamedTypeSymbol>().Select(type =>
                 {
-                    // Compare by id: the interface and the implementing type can come from different projects' compilations.
-                    var direct = type.Interfaces.Any(i => SameSymbol(i, iface));
-                    return new ListedSymbol(type, direct ? "" : $"  (indirect{ViaBase(type, iface)})");
-                }));
+                    var impls = SymbolResolver.Dedupe(
+                        await SymbolFinder.FindImplementationsAsync(iface, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
+                    var derived = SymbolResolver.Dedupe(
+                        await SymbolFinder.FindDerivedInterfacesAsync(iface, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
+                    o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
+                    RenderGrouped(view, o, impls.OfType<INamedTypeSymbol>().Select(type =>
+                    {
+                        // Compare by id: the interface and the implementing type can come from different projects' compilations.
+                        var direct = type.Interfaces.Any(i => SameSymbol(i, iface));
+                        return new ListedSymbol(type, direct ? "" : $"  (indirect{ViaBase(type, iface)})");
+                    }));
 
-                if (derived.Count > 0)
-                {
-                    o.Line($"Derived interfaces ({derived.Count}):");
-                    RenderGrouped(view, o, derived.Select(d => new ListedSymbol(d)), "  ");
+                    if (derived.Count > 0)
+                    {
+                        o.Line($"Derived interfaces ({derived.Count}):");
+                        RenderGrouped(view, o, derived.Select(d => new ListedSymbol(d)), "  ");
+                    }
+
+                    break;
                 }
 
-                break;
-            }
-
             case INamedTypeSymbol { TypeKind: TypeKind.Class } cls:
-            {
-                if (cls.IsSealed || cls.IsStatic)
-                    return $"{id} is {(cls.IsStatic ? "static" : "sealed")}; nothing can derive from it.";
+                {
+                    if (cls.IsSealed || cls.IsStatic)
+                        return $"{id} is {(cls.IsStatic ? "static" : "sealed")}; nothing can derive from it.";
 
-                var derived = SymbolResolver.Dedupe(
-                    await SymbolFinder.FindDerivedClassesAsync(cls, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
-                o.Line($"{id} — {Output.Plural(derived.Count, "derived class", "derived classes")} (direct unless \": Base\" is shown)");
-                RenderGrouped(view, o, derived.OfType<INamedTypeSymbol>().Select(d =>
-                    new ListedSymbol(d, d.BaseType is { } bt && !SameSymbol(bt, cls) ? $"  : {SymbolText.TypeName(bt)}" : "")));
-                break;
-            }
+                    var derived = SymbolResolver.Dedupe(
+                        await SymbolFinder.FindDerivedClassesAsync(cls, solution, transitive: true, cancellationToken: ct).ConfigureAwait(false));
+                    o.Line($"{id} — {Output.Plural(derived.Count, "derived class", "derived classes")} (direct unless \": Base\" is shown)");
+                    RenderGrouped(view, o, derived.OfType<INamedTypeSymbol>().Select(d =>
+                        new ListedSymbol(d, d.BaseType is { } bt && !SameSymbol(bt, cls) ? $"  : {SymbolText.TypeName(bt)}" : "")));
+                    break;
+                }
 
             case INamedTypeSymbol type:
                 return $"{id} is a {SymbolText.Kind(type)}; only interfaces and non-sealed classes have implementations or derived types.";
 
             case IMethodSymbol or IPropertySymbol or IEventSymbol when target.ContainingType?.TypeKind == TypeKind.Interface:
-            {
-                var impls = SymbolResolver.Dedupe(
-                    await SymbolFinder.FindImplementationsAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
-                o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
-                RenderGrouped(view, o, impls.Select(i => new ListedSymbol(i)));
-                break;
-            }
+                {
+                    var impls = SymbolResolver.Dedupe(
+                        await SymbolFinder.FindImplementationsAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
+                    o.Line($"{id} — {Output.Plural(impls.Count, "implementation")}");
+                    RenderGrouped(view, o, impls.Select(i => new ListedSymbol(i)));
+                    break;
+                }
 
             case IMethodSymbol or IPropertySymbol or IEventSymbol when target.IsAbstract || target.IsVirtual || target.IsOverride:
-            {
-                var overrides = SymbolResolver.Dedupe(
-                    await SymbolFinder.FindOverridesAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
-                o.Line($"{id} — {Output.Plural(overrides.Count, "override")}");
-                RenderGrouped(view, o, overrides.Select(i => new ListedSymbol(i)));
-                break;
-            }
+                {
+                    var overrides = SymbolResolver.Dedupe(
+                        await SymbolFinder.FindOverridesAsync(target, solution, cancellationToken: ct).ConfigureAwait(false));
+                    o.Line($"{id} — {Output.Plural(overrides.Count, "override")}");
+                    RenderGrouped(view, o, overrides.Select(i => new ListedSymbol(i)));
+                    break;
+                }
 
             default:
                 return $"{name} ({SymbolText.Kind(target)}) is not an interface member, abstract, virtual or override, so nothing implements or overrides it. Use find_references to see its callers.";

@@ -2,7 +2,7 @@
 //   impact (default)  change_impact returns the sample fixture as structured content
 //   text              change_impact returns the fixture as JSON text only
 //   error             change_impact returns isError
-//   old               the server has no change_impact tool (pre-M4)
+//   old               the server has no change_impact tool
 //   crash             exits before the handshake
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

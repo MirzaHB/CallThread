@@ -1,7 +1,7 @@
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Queries;
 
@@ -200,23 +200,23 @@ public sealed partial class CodeQueries
                             AddTarget(step.Link!.Summary ?? step.Link.Text);
                             break;
                         default:
-                        {
-                            var callee = step.Symbol;
-                            if (!callee.Locations.Any(l => l.IsInSource) || callee.ContainingType is null) break;
-                            if (callee.ContainingType.TypeKind == TypeKind.Interface || callee.IsAbstract)
                             {
-                                var (chosen, _) = await ResolveDispatchAsync(context, callee, ct).ConfigureAwait(false);
-                                AddTarget(chosen is null
-                                    ? callee.ContainingType.Name
-                                    : $"{chosen.ContainingType.Name} (via {callee.ContainingType.Name})");
-                            }
-                            else if (!callee.ContainingType.IsRecord && callee.ContainingType.TypeKind == TypeKind.Class)
-                            {
-                                AddTarget(callee.ContainingType.Name);
-                            }
+                                var callee = step.Symbol;
+                                if (!callee.Locations.Any(l => l.IsInSource) || callee.ContainingType is null) break;
+                                if (callee.ContainingType.TypeKind == TypeKind.Interface || callee.IsAbstract)
+                                {
+                                    var (chosen, _) = await ResolveDispatchAsync(context, callee, ct).ConfigureAwait(false);
+                                    AddTarget(chosen is null
+                                        ? callee.ContainingType.Name
+                                        : $"{chosen.ContainingType.Name} (via {callee.ContainingType.Name})");
+                                }
+                                else if (!callee.ContainingType.IsRecord && callee.ContainingType.TypeKind == TypeKind.Class)
+                                {
+                                    AddTarget(callee.ContainingType.Name);
+                                }
 
-                            break;
-                        }
+                                break;
+                            }
                     }
                 }
             }

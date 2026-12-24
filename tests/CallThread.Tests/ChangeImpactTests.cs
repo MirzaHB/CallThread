@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 using CallThread.Core.Impact;
 using CallThread.Tests.Infrastructure;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 namespace CallThread.Tests;
 

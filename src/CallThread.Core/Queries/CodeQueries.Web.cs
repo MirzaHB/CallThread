@@ -1,7 +1,7 @@
-using Microsoft.CodeAnalysis;
 using CallThread.Core.Formatting;
 using CallThread.Core.Frameworks;
 using CallThread.Core.Symbols;
+using Microsoft.CodeAnalysis;
 
 namespace CallThread.Core.Queries;
 

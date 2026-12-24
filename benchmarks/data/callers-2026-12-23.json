@@ -1,0 +1,769 @@
+[
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "callthread",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.22816109999999998,
+    "input": 39836,
+    "cached": 215911,
+    "output": 4725,
+    "requests": 6,
+    "seconds": 50.89002108294517,
+    "tools": {
+     "callers": 2,
+     "get_source": 4,
+     "Bash": 3
+    },
+    "missing": [],
+    "answer": "There are **7 ways** a visitor can trigger the migration: 5 in the core store and 2 through plugins. All of them go through `CustomerRegistrationService.SignInCustomerAsync`, its only direct caller (`CustomerRegistrationService.cs:467`). It migrates only if the account being signed in differs from the visitor's current customer. It copies cart and wishlist items, coupon codes, checkout attributes and the selected vendor.\n\n### Core store (`CustomerController`)\n\n| # | Visitor action | Request | Conditions |\n|---|---|---|---|\n| 1 | **Log in with a password** (including from the checkout login page) | `POST /login` | Valid credentials and no multi-factor step required. Not the phone-login option. |\n| 2 | **Register** | `POST /register` | Registration type is `Standard`. |\n| 3 | **Set a new password from a recovery email** | `POST /passwordrecovery/confirm` | Valid, unexpired token. |\n| 4 | **Click the account activation link** | `GET /customer/activation` | The token matches. |\n| 5 | **Click the change-of-email confirmation link** | `GET /customer/revalidateemail` | The token matches and registration type is `EmailValidation`. |\n\n### Plugins\n\n| # | Visitor action | Request | Conditions |\n|---|---|---|---|\n| 6 | **Enter a Google Authenticator code** (MultiFactorAuth.GoogleAuthenticator), the second step of #1 | `POST /Authentication/VerifyGoogleAuthenticator` | The password step has stored the login in the session and the code is valid. |\n| 7 | **Log in with Facebook** (ExternalAuth.Facebook) | `/FacebookAuthentication/Login`, then `LoginCallback` | The plugin is active and the visitor isn't already logged in. |\n\nFacebook login (#7) reaches the migration in two cases:\n- **Already linked account:** the visitor is signed into it.\n- **New account:** registration is enabled, the email isn't already taken, and the account is approved immediately. That means type `Standard`, or `EmailValidation` with external email validation turned off.\n\n### Looks like a way in, but doesn't migrate\n- **Change password** (`POST /customer/changepassword`) calls `SignInCustomerAsync`, but always for the current customer, so migration is skipped.\n- **Phone/OTP login** (`CommonVerificationOtp`) calls `IAuthenticationService.SignInAsync` directly. **A guest's cart is not migrated**, unlike with password login, which looks like a bug.\n- **PunchOut** (`GET /punchout/start`) also signs in directly and skips migration.\n\n### Side effect to check\nThe source customer isn't necessarily a guest. If someone logged in as A uses #1, #3, #4, #5 or #6 to sign into account B, **A's cart is moved to B** and removed from A. Registering while logged in doesn't do this, because it signs A out and creates a new guest first.\n\nI got this from reading the code; I didn't run the store to try any of these."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.28706719999999997,
+    "input": 42217,
+    "cached": 485512,
+    "output": 6968,
+    "requests": 7,
+    "seconds": 47.471951459068805,
+    "tools": {
+     "callers": 7,
+     "find_references": 5,
+     "get_source": 4
+    },
+    "missing": [],
+    "answer": "There are **5 places** that call `AddRewardPointsHistoryEntryAsync`, one for each kind of change.\n\n| Change | Caller | Cause |\n|---|---|---|\n| **+ Registration bonus** | `RegisterCustomerAsync` | A visitor signs up |\n| **− Redemption** | `SaveOrderDetailsAsync` | An order is placed using points |\n| **+ Purchase award** | `AwardRewardPointsAsync` | An order becomes `Complete` |\n| **− Award taken back** | `ReduceRewardPointsAsync` | An order is cancelled or deleted |\n| **+ Redeemed points returned** | `ReturnBackRedeemedRewardPointsAsync` | An order is cancelled or deleted |\n| **± Manual adjustment** | Admin `CustomerController.RewardPointsHistoryAdd` | An admin adds or removes points on a customer |\n\nThe last three rows of order logic (award, take back, return) all live in `OrderProcessingService`.\n\n### + Registration bonus\n- **Triggers:** the registration form (`CustomerController.Register`), or a first-time Facebook login that creates an account.\n- **Conditions:** reward points are enabled and `PointsForRegistration > 0`.\n- **Timing:** it is granted before email validation or admin approval, so accounts that are never activated get it too.\n\n### − Redemption at checkout\n- **Triggers:** `CheckoutController.ConfirmOrder` or `OpcConfirmOrder`, and PayPal Commerce's `ApproveOrder`, `ConfirmOrderPost` or `ApproveToken`.\n- **Conditions:** points are enabled, the customer chose to use them, and the minimum and maximum limits allow it.\n- **Recurring orders** also go through `SaveOrderDetailsAsync`, but never redeem points.\n\n### + Purchase award\nThe order must be `Paid`, and either need no shipping or have reached Shipped or Delivered (only Delivered if `CompleteOrderWhenDelivered` is on). Whichever step satisfies the last condition awards the points:\n\n| Order step | Actions |\n|---|---|\n| Placement, if already paid and nothing to ship | The checkout and PayPal actions above |\n| Recurring order, same condition | Admin `ProcessNextPayment`; customer `RetryLastRecurringPayment` |\n| Marked as paid | Admin `MarkOrderAsPaid`; PayPal checkout; PayPal webhook |\n| Capture | Admin `CaptureOrder` |\n| Shipped | Admin `AddShipment`, `SetAsShipped`, `SetAsShippedSelected` |\n| Delivered | Admin `AddShipment`, `SetAsDelivered`, `SetAsDeliveredSelected` |\n\nIt also requires a registered customer, points enabled, a qualifying total (order total minus shipping) and no earlier award on that order. With `ActivationDelay` set, the points only count once the delay passes.\n\n### − Take back and + return on cancel or delete\n\n| Action | Takes back award | Returns redeemed points |\n|---|---|---|\n| Customer `CancelOrder` (if the store allows it) | Yes | Yes |\n| Admin `CancelOrder` | Yes | Yes |\n| `AutoCancelOrdersTask` (scheduled, payment still pending) | Yes, if any | Yes |\n| Admin `Delete`, order not already cancelled | Yes | Yes |\n\nIf a delayed award hasn't activated yet, cancelling deletes the pending entry instead of adding a negative one.\n\n### Problems worth checking\nThese come from reading the code; I haven't reproduced them.\n\n- **Editing the status by hand skips points.** Admin `ChangeOrderStatus` sets the status directly. Setting `Complete` awards nothing, and setting `Cancelled` takes back and returns nothing. Deleting that order later also skips both, because it already looks cancelled.\n- **Points can be adjusted twice.** If an admin moves a cancelled order back to another status by hand, then cancels or deletes it, the award is deducted again and the redeemed points are returned again. Neither method records that it already ran.\n- **Refunds and voids leave points alone.** A refunded order keeps its earned points, and redeemed points aren't returned, unless it is also cancelled or deleted.\n\nPoint expiry also changes balances, but `RewardPointService` writes those entries itself without calling this method."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.07231870000000007,
+    "input": 6258,
+    "cached": 297427,
+    "output": 1756,
+    "requests": 3,
+    "seconds": 12.958377750124782,
+    "tools": {
+     "find_references": 2,
+     "find_symbol": 1,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "You need to change **2 declarations and 5 calls, in 4 files**. No plugin calls this method, and there are no other implementations, overrides or test doubles to update.\n\n### Declarations\n| File | Line | What |\n|---|---|---|\n| `Libraries/Nop.Services/Security/IEncryptionService.cs` | 22 | The interface method, and its XML doc comment |\n| `Libraries/Nop.Services/Security/EncryptionService.cs` | 110 | The only implementation |\n\n### Production calls (`Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`)\n| Line | Method | Purpose |\n|---|---|---|\n| 115 | `PasswordsMatch` | Re-hashes an entered password to compare it with the stored one |\n| 322 | `RegisterCustomerAsync` | Hashes the password of a new account |\n| 427 | `ChangePasswordAsync` | Hashes a new password |\n\n### Tests (`Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs`)\n| Line | Test |\n|---|---|\n| 42 | `CanHashSha1` |\n| 51 | `CanHashSha512` |\n\n### If the parameter changes the hash\n- **Existing passwords:** `PasswordsMatch` must pass the same value that was used when each stored hash was created. Otherwise those customers can't log in.\n- **Per-password values:** if the value can differ between passwords (an iteration count or algorithm version, say), store it on `CustomerPassword`. That means a new column and a database migration, with a default that reproduces today's hashes.\n- **Test expectations:** both tests compare against fixed hex strings, so those will need new values.\n- **Password history:** `ChangePasswordAsync` also uses `PasswordsMatch` to block reuse of old passwords. A wrong value there would let reuse through without any error.\n\nAny third-party plugin outside this solution that calls or implements the method would also stop compiling.\n\nIf you tell me the parameter's name, type and meaning, I can make the change."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.05234369999999999,
+    "input": 3214,
+    "cached": 314337,
+    "output": 807,
+    "requests": 3,
+    "seconds": 6.784528124611825,
+    "tools": {
+     "find_references": 1,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "Outside tests there are **4 callers**:\n\n| Caller | Location | When it applies the code |\n|---|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` | `Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452` | A shopper submits a coupon code from the cart. |\n| `CheckDiscountCouponFilter.CheckDiscountCouponAsync` | `Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114` | A GET request carries the coupon code query parameter and the discount validates. |\n| `ShoppingCartService.MigrateShoppingCartAsync` | `Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914` | Coupon codes are copied to the account being signed into. |\n| `CustomerService.RemoveDiscountCouponCodeAsync` | `Libraries/Nop.Services/Customers/CustomerService.cs:979` | It clears all codes, then re-applies every one except the code being removed. |\n\nThe last one is easy to miss if you're changing what \"apply\" does, because removing one coupon also runs it for each remaining code."
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.12089419999999995,
+    "input": 13719,
+    "cached": 432382,
+    "output": 2280,
+    "requests": 4,
+    "seconds": 16.53773520886898,
+    "tools": {
+     "find_symbol": 1,
+     "callers": 1,
+     "find_references": 1,
+     "get_source": 1,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "`GenerateGiftCardCode` is called in **3 places**.\n\n### 1. `OrderProcessingService.AddGiftCardsAsync` (line 1386)\nThis creates one gift card with a new code per unit of a gift card product. Three paths lead to it:\n\n| Path | What the user did |\n|---|---|\n| Placing an order | A shopper confirmed checkout (`ConfirmOrder` or `OpcConfirmOrder`), or finished PayPal Commerce checkout (`ApproveOrder`, `ConfirmOrderPost` or `ApproveToken`). |\n| Recurring order | An admin clicked process next payment (`ProcessNextPayment`), or a customer retried a failed one (`RetryLastRecurringPayment`). |\n| Editing an order's totals | An admin saved an order item (`EditOrderItem`) or added a product (`AddProductToOrderDetails`). This needs `AutoUpdateOrderTotalsOnEditingOrder` to be on. |\n\n`DeleteOrderItem` also calls `UpdateOrderTotalsAsync`, but it never generates a code because the deleted item is skipped.\n\nCodes are created when the order is placed, even if it isn't paid yet. The cards start out inactive.\n\n### 2. Admin `OrderController.AddProductToOrderDetails` (line 1732)\nAn admin added a gift card product to an existing order. The controller creates one card per unit itself.\n\n### 3. Admin `GiftCardController.GenerateCouponCode` (line 200)\nAn admin clicked the generate code button on the gift card form. This only returns a code to the page; nothing is stored until the admin saves the card.\n\n### Likely bug: extra gift cards when editing orders\nThis applies when `AutoUpdateOrderTotalsOnEditingOrder` is on. I found it by reading the code and haven't reproduced it.\n\n- **Adding a gift card product** appears to create **twice as many cards** as ordered. `AddProductToOrderDetails` calls `UpdateOrderTotalsAsync`, which creates a set, and then the controller creates another set.\n- **Saving an existing gift card item** creates a **full new set every time**, even if nothing changed. `UpdateOrderTotalsAsync` never checks for cards already linked to that item.\n\nThose extra cards could be activated and spent, so I'd test this first. I can write a fix if you like."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.06994820000000002,
+    "input": 3170,
+    "cached": 488882,
+    "output": 840,
+    "requests": 4,
+    "seconds": 7.964319957885891,
+    "tools": {
+     "find_symbol": 1,
+     "find_references": 1,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "Only **2 places** call the `int` overload, `DeleteShoppingCartItemAsync(int, bool, bool)`, and neither is a test:\n\n| Caller | Location | What triggers it |\n|---|---|---|\n| Admin `ShoppingCartController.DeleteItem` | `Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76` | An admin with the current carts permission deletes an item from a customer's cart. |\n| RFQ plugin `EventConsumer.HandleEventAsync` | `Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198` | A cart item is inserted while RFQ is enabled. |\n\nThe RFQ one is an event handler, so you won't find a direct call leading to it. When any cart item is inserted, it removes the items linked to a quote from the current customer's shopping cart, then clears that link on the quote."
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.042523100000000036,
+    "input": 1873,
+    "cached": 248331,
+    "output": 1021,
+    "requests": 2,
+    "seconds": 7.432491334155202,
+    "tools": {
+     "find_references": 1
+    },
+    "missing": [],
+    "answer": "Renaming it won't break anything if you update every reference, which an IDE rename should do. I found no mentions in strings or comments, so nothing depends on the name in a way a rename would miss. If you rename only the interface method, the build fails.\n\n### Declarations\n- `ICustomerService.InsertCustomerAddressAsync`\n- `CustomerService.InsertCustomerAddressAsync` (`Libraries/Nop.Services/Customers/CustomerService.cs:1575`)\n\n### Calls: 12, in 7 files\n\n| Project | File | Lines (method) |\n|---|---|---|\n| Nop.Web | `Controllers/CheckoutController.cs` | 740 (`NewBillingAddress`), 897 (`NewShippingAddress`), 1617 (`OpcSaveBilling`), 1774 (`OpcSaveShipping`) |\n| Nop.Web | `Controllers/CustomerController.cs` | 1277 (`Register`), 1864 (`AddressAdd`) |\n| Nop.Web | `Areas/Admin/Controllers/CustomerController.cs` | 1273 (`AddressCreate`) |\n| PayPalCommerce plugin | `Services/PayPalCommerceServiceManager.cs` | 1012 (`PrepareCustomerAddressAsync`) |\n| Avalara plugin | `Components/AddressValidationViewComponent.cs` | 154 (`InvokeAsync`) |\n| Tests | `Nop.Services.Tests/Customers/CustomerServiceTests.cs` | 69, 87 (`CanRemoveAddressAssignedAsBillingAddress`) |\n| Tests | `Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs` | 68 (`SetUp`) |\n\nThe one thing to watch is third-party plugins outside this solution. Any that call or implement the method would break, including already-compiled ones, which would fail at runtime until rebuilt. If that matters, keep the old name for a release as an `[Obsolete]` method that forwards to the new one.\n\nI checked `AddCustomerAddressAsync` as a sample new name and it doesn't clash with anything in the interface or the service. I haven't changed any files."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.04655390000000004,
+    "input": 2650,
+    "cached": 252459,
+    "output": 1072,
+    "requests": 2,
+    "seconds": 7.965053290594369,
+    "tools": {
+     "callers": 1,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "**Two things** can trigger it:\n\n1. **An admin marks the order as voided offline.** This is `OrderController.VoidOrderOffline` (`Areas/Admin/Controllers/OrderController.cs:750`). It needs permission to edit orders, and vendors are blocked. It only updates the store's records and doesn't call the payment provider.\n\n2. **PayPal sends a webhook for a voided authorization.** `PayPalCommerceWebhookController.WebhookHandler` calls `HandleWebhookAsync` (`PayPalCommerceServiceManager.cs:3216`). The plugin must be connected, the webhook signature must verify, and the resource must be an authorization with status `VOIDED` that matches an order. This would cover an authorization voided on PayPal's side, outside the store.\n\nEither way, the order's payment status must be **`Authorized`** and its total must not be zero. Otherwise the admin gets an error, and the webhook skips the void without one.\n\n### What happens\nThe payment status becomes `Voided`, an order note is added, `OrderVoidedEvent` is published and the order status is rechecked. **The order is not cancelled**, so voiding doesn't by itself restock items or return redeemed reward points.\n\n`VoidAsync`, which voids through the payment method, is a separate method and doesn't go through `VoidOfflineAsync`."
+   }
+  ]
+ },
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "callthread",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.2101459,
+    "input": 32721,
+    "cached": 235759,
+    "output": 5571,
+    "requests": 6,
+    "seconds": 56.71817716630176,
+    "tools": {
+     "callers": 1,
+     "get_source": 5,
+     "Bash": 2,
+     "find_references": 1
+    },
+    "missing": [],
+    "answer": "A visitor can reach `IShoppingCartService.MigrateShoppingCartAsync` in **six ways**. Every one goes through `CustomerRegistrationService.SignInCustomerAsync`, which calls it only when **the account being signed in differs from the current customer record** (`CustomerRegistrationService.cs:459`).\n\n## Ways that run it\n\n| # | What the visitor does | Entry point | Conditions |\n|---|---|---|---|\n| 1 | Logs in with username or email and password | `CustomerController.Login` POST (`CustomerController.cs:495`) | Valid credentials, no active MFA on the account, CAPTCHA passed if enabled |\n| 2 | Enters the Google Authenticator code after the password step | **Plugin:** `AuthenticationController.VerifyGoogleAuthenticator` (`:101`) | Account uses this MFA method and the code is valid |\n| 3 | Signs in with Facebook | **Plugin:** `FacebookAuthentication/Login`, then `LoginCallback` (`:144`) | Plugin active, Facebook account already linked to a store account, visitor not logged in |\n| 4 | Sets a new password from a recovery link | `CustomerController.PasswordRecoveryConfirmPOST` (`:981`) | Token valid and not expired |\n| 5 | Clicks the account activation link | `CustomerController.AccountActivation` (`:1461`) | Token matches |\n| 6 | Clicks the link confirming a changed email address | `CustomerController.EmailRevalidation` (`:1778`) | Token matches, registration type is `EmailValidation` |\n\nFor 4 and 6, nothing is migrated if the visitor is already logged in as that account.\n\nIf the visitor is logged in as **a different account**, ways 1, 4, 5 and 6 move that account's cart into the one being signed in. The items are deleted from the first cart.\n\n## In the call graph, but never run it\nThese reach `SignInCustomerAsync` with the current customer's own record, so the check skips the migration:\n- **Registration** (`CustomerController.Register`, `:1333`): the guest record itself becomes the registered account.\n- **First-time Facebook sign-up** (`ExternalAuthenticationService.RegisterNewUserAsync`): same reason.\n- **Change password** (`CustomerController.ChangePassword`, `:2019`): it re-signs in the current customer.\n\nThe cart stays with these visitors because the record doesn't change.\n\n## Logins that skip it\nThese call `IAuthenticationService.SignInAsync` directly, so a guest cart is **not** carried over:\n- **Phone/OTP login** (`CustomerController.CommonVerificationOtp`, `:705`). This looks like a bug: someone who fills a cart as a guest and then logs in by phone won't see those items in their account.\n- **PunchOut plugin** (`PunchOutController.Start`, `:81`). This may be intentional, since it starts a session from an external procurement system.\n\nThis comes from reading the code of the projects in `NopCommerce.sln`, including the plugins; I didn't run the store to test any of these paths."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.28728590000000004,
+    "input": 37080,
+    "cached": 600519,
+    "output": 7895,
+    "requests": 8,
+    "seconds": 53.37460016598925,
+    "tools": {
+     "callers": 14,
+     "find_references": 6,
+     "get_source": 2,
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "There are **six calls** to `AddRewardPointsHistoryEntryAsync`: one for registration, one for manual admin adjustments and four in order processing.\n\n## Points added or removed outside orders\n\n| Change | Cause | Conditions |\n|---|---|---|\n| **+ registration bonus** | `CustomerController.Register`, or first-time Facebook sign-up (`FacebookAuthenticationController.LoginCallback`), via `RegisterCustomerAsync` | Reward points enabled and `PointsForRegistration > 0`. Added even if the account still awaits email or admin approval. |\n| **+ or −, any non-zero amount** | Admin: `CustomerController.RewardPointsHistoryAdd` | Needs customer edit permission. Can have delayed activation; positive amounts can expire. |\n\n## − Points spent on an order\n`SaveOrderDetailsAsync`, when the customer redeems points at checkout:\n- `CheckoutController.ConfirmOrder` or `OpcConfirmOrder`\n- PayPal Commerce plugin: `ApproveOrder`, `ConfirmOrderPost` or `ApproveToken`\n\nRecurring orders also pass through this method, but never set a redeemed amount.\n\n## + Points earned on an order\n`AwardRewardPointsAsync` runs when an order's status becomes **Complete**. That needs payment status Paid, plus either no shipping required or the goods shipped (delivered, if `CompleteOrderWhenDelivered` is on). Whichever of these steps happens last triggers it:\n\n| Order step | Action |\n|---|---|\n| Order placed already paid | The checkout and PayPal actions above |\n| Recurring payment | Admin `ProcessNextPayment`, customer `RetryLastRecurringPayment` |\n| Shipped | Admin `AddShipment`, `SetAsShipped`, `SetAsShippedSelected` |\n| Delivered | Admin `AddShipment`, `SetAsDelivered`, `SetAsDeliveredSelected` |\n| Payment captured | Admin `CaptureOrder` |\n| Marked as paid | Admin `MarkOrderAsPaid`, PayPal checkout actions, PayPal `WebhookHandler` |\n\nIt awards once per order, and the points can have delayed activation and an expiry date.\n\n## Reversals: + spent points returned, − earned points removed\n| Order step | Action |\n|---|---|\n| Cancelled | Customer `OrderController.CancelOrder` (if customers may cancel) |\n| Cancelled | Admin `OrderController.CancelOrder` |\n| Cancelled | `AutoCancelOrdersTask` for unpaid orders, run on schedule or by admin \"Run now\" |\n| Deleted | Admin `OrderController.Delete` (skipped if the order is already Cancelled) |\n\nIf the earned points haven't activated yet, the pending entry is deleted instead of a negative one being added.\n\n## Problems worth checking\nThese come from reading the code; I haven't reproduced them.\n- **Reversals can apply twice.** The admin \"change order status\" button (`ChangeOrderStatus`) can move a Cancelled order back to another status. Cancelling or deleting it again returns the spent points a second time. It also deducts the earned points again, because nothing records that either reversal already happened.\n- **Manual status changes skip points.** The same button writes the status directly, so setting Complete awards nothing and setting Cancelled reverses nothing. Deleting an order cancelled this way also skips the reversal. Order import writes status directly too (`ImportManager.cs:3409`).\n\n## Not triggers\n- **Refunds, voids and authorizations** don't add or remove points by themselves. A full or partial refund leaves earned points with the customer unless the order is also cancelled or deleted.\n- **Expiry and delayed activation** do change the balance, but inside `RewardPointService.UpdateRewardPointsBalanceAsync`, not through this method. It runs when points history is read."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.07886019999999999,
+    "input": 8478,
+    "cached": 293542,
+    "output": 1561,
+    "requests": 3,
+    "seconds": 11.509118750225753,
+    "tools": {
+     "find_references": 1,
+     "find_symbol": 1,
+     "get_source": 1,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "Adding a required parameter means changing **7 places in 4 files**, plus one spot the compiler won't flag.\n\n## Must change, or the build fails\n\n**Declaration and implementation**\n- `Libraries/Nop.Services/Security/IEncryptionService.cs:22`\n- `Libraries/Nop.Services/Security/EncryptionService.cs:110` (the only implementation)\n\n**Production callers**, all in `Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`\n- `:115` in `PasswordsMatch`: checks an entered password against the stored hash\n- `:322` in `RegisterCustomerAsync`: hashes the password for a new account\n- `:427` in `ChangePasswordAsync`: hashes a new password\n\n**Tests**, in `Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs`\n- `:42` in `CanHashSha1`\n- `:51` in `CanHashSha512`\n\nNo plugin calls it.\n\n## Won't break the build, but check it\n`Libraries/Nop.Services/Installation/InstallRequiredData.cs:2351` hashes the **initial admin password** itself. It calls `HashHelper.CreateHash` on `password + saltKey` rather than going through `IEncryptionService`.\n\nIf your parameter changes the hash output, this line has to match it. Otherwise a fresh install succeeds but the admin can't log in.\n\n## If the parameter changes the hash\n- **Existing passwords:** `PasswordsMatch` recomputes the hash and compares it with the stored one. A different result locks out every customer with a hashed password, and also affects the old-password and password-reuse checks in `ChangePasswordAsync`. You would need to store the value used with each `CustomerPassword`, or fall back to the old calculation for existing rows.\n- **Test values:** both tests assert exact hash strings, so their expected values would need updating.\n\nThe three parameters are all required today, so the new one can go anywhere; putting it last disturbs the calls least. If you tell me its name, type and purpose, I can make the change."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.034069499999999975,
+    "input": 1579,
+    "cached": 210555,
+    "output": 671,
+    "requests": 2,
+    "seconds": 5.216749832965434,
+    "tools": {
+     "find_references": 1
+    },
+    "missing": [],
+    "answer": "There are **four callers** outside tests:\n\n| Caller | Location | Project |\n|---|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` | `Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452` | Nop.Web |\n| `CheckDiscountCouponAttribute.CheckDiscountCouponFilter.CheckDiscountCouponAsync` | `Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114` | Nop.Web.Framework |\n| `ShoppingCartService.MigrateShoppingCartAsync` | `Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914` | Nop.Services |\n| `CustomerService.RemoveDiscountCouponCodeAsync` | `Libraries/Nop.Services/Customers/CustomerService.cs:979` | Nop.Services |\n\nThe last one is easy to misread: a *remove* method calls *apply* to add back the codes the customer is keeping. A change to `ApplyDiscountCouponCodeAsync` therefore affects coupon removal too."
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.1525049999999999,
+    "input": 17807,
+    "cached": 550710,
+    "output": 2623,
+    "requests": 5,
+    "seconds": 18.36609754199162,
+    "tools": {
+     "callers": 2,
+     "find_references": 1,
+     "get_source": 2,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "`GenerateGiftCardCode` has **three direct callers**: `OrderProcessingService.AddGiftCardsAsync` and two admin actions.\n\n## 1. `OrderProcessingService.AddGiftCardsAsync` (`OrderProcessingService.cs:1386`)\nIt creates one card and code per unit of a gift card product.\n\n| What the user did | Path |\n|---|---|\n| Customer confirmed checkout | `CheckoutController.ConfirmOrder` or `OpcConfirmOrder`, then `PlaceOrderAsync` |\n| Customer paid through PayPal Commerce | `ApproveOrder`, `ConfirmOrderPost` or `ApproveToken`, then `PlaceOrderAsync` |\n| A recurring payment was processed | Admin `ProcessNextPayment` or customer `RetryLastRecurringPayment` |\n| Admin saved an edited order item | `EditOrderItem`, then `UpdateOrderTotalsAsync` |\n| Admin added a product to an order | `AddProductToOrderDetails`, then `UpdateOrderTotalsAsync` |\n\nThe last two happen only when `AutoUpdateOrderTotalsOnEditingOrder` is on.\n\n`DeleteOrderItem` also appears in the call graph through `UpdateOrderTotalsAsync`, but **it never generates a code**. The item is already deleted by then, so the gift card step is skipped. The same applies to saving an item with quantity 0.\n\n## 2. `OrderController.AddProductToOrderDetails` (`Areas/Admin/Controllers/OrderController.cs:1732`)\nAn admin adds a gift card product to an existing order. The action has its own loop that creates one card per unit.\n\n## 3. `GiftCardController.GenerateCouponCode` (`Areas/Admin/Controllers/GiftCardController.cs:200`)\nAn admin clicks **Generate** on the gift card form. This only returns a code to fill the field; no gift card is saved by this call.\n\n## Likely bugs: extra gift cards\nI found these by reading the code and haven't reproduced them. Both need `AutoUpdateOrderTotalsOnEditingOrder` to be on.\n\n- **Adding a gift card product to an order creates twice as many cards.** `AddProductToOrderDetails` calls `UpdateOrderTotalsAsync`, which creates a set, and then its own loop creates another. Adding quantity 2 gives 4 cards.\n- **Every save of a gift card order item creates a new set.** `EditOrderItem` leads to `AddGiftCardsAsync`, which doesn't check for existing cards. Saving a quantity 2 item again adds 2 more, even if nothing changed.\n\nThe extra cards start out inactive, but they are real records with their own codes and could be activated. I can fix both if you like."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.06900099999999998,
+    "input": 2929,
+    "cached": 501850,
+    "output": 712,
+    "requests": 4,
+    "seconds": 7.184831582941115,
+    "tools": {
+     "find_symbol": 1,
+     "find_references": 1,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "Only **two places** call the overload that takes an item id, and no tests do:\n\n| Caller | Location | When it runs |\n|---|---|---|\n| `ShoppingCartController.DeleteItem` (admin) | `Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76` | An admin with permission to manage current carts deletes a cart item. |\n| `EventConsumer.HandleEventAsync` (RFQ plugin) | `Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198` | A cart item is added while RFQ is enabled. It removes the items in the customer's shopping cart that are linked to a quote, then clears that link. |"
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.04333379999999998,
+    "input": 1722,
+    "cached": 254578,
+    "output": 1100,
+    "requests": 2,
+    "seconds": 7.637105457950383,
+    "tools": {
+     "find_references": 1
+    },
+    "missing": [],
+    "answer": "**A rename breaks nothing if you update every place together.** Use your IDE's rename rather than editing by hand. There are **12 call sites in 7 files**, plus the declaration and the implementation.\n\n**Declaration and implementation**\n- `ICustomerService.InsertCustomerAddressAsync`\n- `CustomerService.InsertCustomerAddressAsync` (`Libraries/Nop.Services/Customers/CustomerService.cs:1575`)\n\n**Nop.Web (7 calls)**\n\n| File | Line: method |\n|---|---|\n| `Presentation/Nop.Web/Controllers/CheckoutController.cs` | `:740` `NewBillingAddress`, `:897` `NewShippingAddress`, `:1617` `OpcSaveBilling`, `:1774` `OpcSaveShipping` |\n| `Presentation/Nop.Web/Controllers/CustomerController.cs` | `:1277` `Register`, `:1864` `AddressAdd` |\n| `Presentation/Nop.Web/Areas/Admin/Controllers/CustomerController.cs` | `:1273` `AddressCreate` |\n\n**Plugins (2 calls)**\n- `Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:1012` in `PrepareCustomerAddressAsync`\n- `Plugins/Nop.Plugin.Tax.Avalara/Components/AddressValidationViewComponent.cs:154` in `InvokeAsync`\n\n**Tests (3 calls)**\n- `Tests/Nop.Tests/Nop.Services.Tests/Customers/CustomerServiceTests.cs:69` and `:87`\n- `Tests/Nop.Tests/Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs:68`\n\nI checked a sample new name, `AddCustomerAddressAsync`: neither the interface nor the class already has a member with that name, and the old name doesn't appear in any string or comment. If you pick a different name, the clash check should be run again.\n\nThe one risk is **code outside this solution**. A third-party or private plugin that calls the old name, implements `ICustomerService` or overrides the method would need the same change and a rebuild. If you have such plugins, you could keep the old name for a release as an `[Obsolete]` method that forwards to the new one.\n\nI haven't made the rename or built the solution."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.07707750000000002,
+    "input": 5631,
+    "cached": 391595,
+    "output": 1541,
+    "requests": 3,
+    "seconds": 12.132678791880608,
+    "tools": {
+     "get_source": 1,
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Only **two things** call `IOrderProcessingService.VoidOfflineAsync`.\n\n**1. An admin voids it manually.** `OrderController.VoidOrderOffline` (`Presentation/Nop.Web/Areas/Admin/Controllers/OrderController.cs:750`) handles the void-offline button on the order edit page. It needs permission to edit orders, and vendors are blocked. It only records the void in the store and doesn't contact the payment provider.\n\n**2. PayPal reports a voided authorization.** `PayPalCommerceWebhookController.WebhookHandler` calls `HandleWebhookAsync` (`PayPalCommerceServiceManager.cs:3216`). All of these must be true:\n- The plugin is connected and a webhook is configured for its URL.\n- PayPal verifies the webhook signature.\n- The event is for an authorization with status `VOIDED`.\n- Its custom ID matches a store order.\n\n## Conditions for both\n`CanVoidOffline` requires:\n- the order total is not zero, and\n- the payment status is `Authorized`.\n\nThe admin action shows an error if these aren't met, while the webhook just does nothing. A **cancelled** order can still be voided if its payment is still Authorized, because the check that would block this is commented out.\n\n## What \"voided\" changes\nIt sets the **payment status** to `Voided`, not the order status. It doesn't cancel the order, so it doesn't return redeemed reward points or restock items. It also adds an order note and publishes `OrderVoidedEvent`, which the Avalara tax plugin listens for.\n\nThe admin's other void button uses `VoidAsync`, which goes through the payment method itself and isn't covered here."
+   }
+  ]
+ },
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "callthread",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.18718610000000002,
+    "input": 29075,
+    "cached": 220801,
+    "output": 4883,
+    "requests": 6,
+    "seconds": 51.1403427910991,
+    "tools": {
+     "callers": 1,
+     "get_source": 4,
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "A visitor can trigger the cart migration in **six ways**. All of them go through `CustomerRegistrationService.SignInCustomerAsync`, its only caller (`CustomerRegistrationService.cs:467`). It migrates only when the account being signed in differs from the current customer, usually a guest signing in to an existing account.\n\n| # | What the visitor does | Entry point | Conditions |\n|---|---|---|---|\n| 1 | Logs in with email or username and password | `CustomerController.Login` (POST), line 495 | Valid credentials, no multi-factor step |\n| 2 | Enters a Google Authenticator code after the password | `AuthenticationController.VerifyGoogleAuthenticator` (**plugin**: MultiFactorAuth.GoogleAuthenticator), line 101 | `Login` put the multi-factor details in the session and the code is valid |\n| 3 | Sets a new password from a recovery email link | `CustomerController.PasswordRecoveryConfirmPOST`, line 981 | Token is valid and not expired |\n| 4 | Clicks an account activation link | `CustomerController.AccountActivation`, line 1461 | Activation token matches |\n| 5 | Clicks the link confirming a changed email address | `CustomerController.EmailRevalidation`, line 1778 | Token matches and registration type is `EmailValidation` |\n| 6 | Signs in with Facebook to an account already linked to it | `FacebookAuthenticationController.LoginCallback` (**plugin**: ExternalAuth.Facebook), then `ExternalAuthenticationService.AuthenticateAsync` | Plugin is active and the visitor isn't already logged in |\n\n**Call sign-in but never migrate**\n\nThese show up in a caller tree, but the current customer is already the account being signed in:\n- **Registering** (`CustomerController.Register`): the current guest record becomes the new account, so the cart is already on it.\n- **First-time Facebook sign-up** (`ExternalAuthenticationService.RegisterNewUserAsync`): same reason.\n- **Changing your password** (`CustomerController.ChangePassword`): you are already logged in as that customer.\n\n**Sign in without migrating**\n\nThese call `IAuthenticationService.SignInAsync` directly:\n- **Phone code (OTP) login** (`CustomerController.CommonVerificationOtp`): a guest who adds items and then logs in by phone doesn't get that cart merged into the account. This looks like a bug.\n- **PunchOut plugin sign-in** (`PunchOutController.cs:81`).\n- **Re-sign-in after changing username or email** (`CustomerController.Info`): same customer, so there is nothing to merge.\n\n**Also worth checking**\n\nWays 1, 3, 4 and 5 don't require the visitor to be a guest. If someone logged in as account A logs in as B, or completes one of those links for B, A's cart items are **moved** to B and removed from A. Coupon codes and checkout attributes are copied over too. This could matter on shared computers.\n\nThis covers the projects in this repository, not third-party plugins installed separately. I read the code but didn't run any of these flows."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.27089250000000004,
+    "input": 37960,
+    "cached": 491445,
+    "output": 6994,
+    "requests": 7,
+    "seconds": 45.75502499984577,
+    "tools": {
+     "callers": 15,
+     "find_references": 4,
+     "get_source": 4,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "`IRewardPointService.AddRewardPointsHistoryEntryAsync` has **six production call sites**: two add points on their own, one spends them, one earns them on orders, and two reverse order changes.\n\n## 1. Registration bonus (+)\n`CustomerRegistrationService.RegisterCustomerAsync`, if reward points are on and `PointsForRegistration > 0`:\n- the registration form (`CustomerController.Register`)\n- first-time Facebook sign-up (`FacebookAuthenticationController.LoginCallback`, plugin)\n\nThe points are granted at once, even if the account still awaits email validation or admin approval.\n\n## 2. Manual adjustment by an admin (+ or −)\nAdmin `CustomerController.RewardPointsHistoryAdd`, which can delay activation or set an expiry.\n\n## 3. Spending points at order placement (−)\n`SaveOrderDetailsAsync` ← `PlaceOrderAsync`, when points are used on the order:\n- `CheckoutController.ConfirmOrder` and `OpcConfirmOrder`\n- PayPal Commerce plugin: `ApproveOrder`, `ConfirmOrderPost` and `ApproveToken`\n\nRecurring orders also go through `SaveOrderDetailsAsync`, but they never set a redeemed amount.\n\n## 4. Earning points when an order becomes Complete (+)\n`AwardRewardPointsAsync` ← `SetOrderStatusAsync` ← `CheckAndSaveOrderStatusAsync`. The order must be **Paid**, and either need no shipping or be delivered (or just shipped, if `CompleteOrderWhenDelivered` is off). Points are awarded once per order.\n\n| Order step | Triggered by |\n|---|---|\n| Order placed | The checkout and PayPal actions in section 3 |\n| Recurring order created | Admin `ProcessNextPayment`; customer `RetryLastRecurringPayment` |\n| Marked as paid | Admin `MarkOrderAsPaid`; PayPal checkout; PayPal `WebhookHandler` |\n| Payment captured | Admin `CaptureOrder` |\n| Shipped | Admin `AddShipment`, `SetAsShipped`, `SetAsShippedSelected` |\n| Delivered | Admin `AddShipment`, `SetAsDelivered`, `SetAsDeliveredSelected` |\n| Order edited | Admin `EditOrderItem`, `DeleteOrderItem`, `AddProductToOrderDetails` |\n\n## 5. Cancelling or deleting an order (+ and −)\nTwo reversals can run. `ReturnBackRedeemedRewardPointsAsync` gives back spent points, and `ReduceRewardPointsAsync` removes earned ones.\n\n- **Cancel:** customer `OrderController.CancelOrder`, admin `OrderController.CancelOrder`, or the scheduled `AutoCancelOrdersTask`.\n- **Delete:** admin `OrderController.Delete`, only if the order isn't already Cancelled.\n\n## Balance changes that bypass this method\n- **Expiry:** reading the history inserts a negative entry for expired, unused points (`RewardPointService.UpdateRewardPointsBalanceAsync`).\n- **Delayed activation:** pending points start counting once their activation time passes.\n- **Cancel or delete before activation:** the pending earned entry is deleted instead of offset.\n\n## Likely bugs\nI found these by reading the code; I didn't run them.\n- **Editing the order status by hand:** admin `ChangeOrderStatus` sets the status directly. Choosing Complete awards nothing, and choosing Cancelled reverses nothing. Deleting that \"Cancelled\" order later also skips the reversal.\n- **Cancelling after earned points expired:** `ReduceRewardPointsAsync` deducts the full original amount, even if some or all of it was already removed by expiry. The customer can lose those points twice.\n\nRefunds and voids, full or partial, don't themselves return or remove any points."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.07652759999999997,
+    "input": 7620,
+    "cached": 285636,
+    "output": 1750,
+    "requests": 3,
+    "seconds": 12.648619791027158,
+    "tools": {
+     "find_references": 2,
+     "find_symbol": 1,
+     "get_source": 1,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "Changing `CreatePasswordHash` means editing **7 places in 4 files**: the two declarations and five calls.\n\n**Declarations** (in `Libraries/Nop.Services/Security/`)\n| File | Line | Member |\n|---|---|---|\n| `IEncryptionService.cs` | 22 | `IEncryptionService.CreatePasswordHash` |\n| `EncryptionService.cs` | 110 | `EncryptionService.CreatePasswordHash`, the only implementation in the solution |\n\n**Production calls** (`Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`)\n| Line | Member | Purpose |\n|---|---|---|\n| 115 | `PasswordsMatch` | Re-hashes the entered password to compare it with the stored one |\n| 322 | `RegisterCustomerAsync` | Hashes a new account's password |\n| 427 | `ChangePasswordAsync` | Hashes the new password |\n\n**Test calls** (`Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs`)\n| Line | Test |\n|---|---|\n| 42 | `CanHashSha1` |\n| 51 | `CanHashSha512` |\n\nI found no calls from plugins or the web projects. Plugins maintained outside this repository that call or implement the method would break too.\n\n**Before you pick the parameter**\nIf it changes the hash output (a pepper or iteration count, say), updating the call sites isn't enough:\n- **Existing logins:** line 115 must produce the same hash that was stored, or current users with hashed passwords can't log in.\n- **Per-password values:** if the value can differ between passwords, store it on `CustomerPassword` next to `PasswordSalt` and `PasswordFormat`. That needs a data migration, and lines 322 and 427 have to set it.\n- **Password reuse check:** `ChangePasswordAsync` also runs `PasswordsMatch` against previous passwords, so old records need the right value there too.\n- **Expected hashes:** the two tests compare against fixed strings, which would need new values.\n\nI haven't changed any code. If you tell me the parameter's name, type and purpose, I can make the edit and run the tests."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.03304489999999993,
+    "input": 1657,
+    "cached": 203389,
+    "output": 609,
+    "requests": 2,
+    "seconds": 4.86798195913434,
+    "tools": {
+     "find_references": 1
+    },
+    "missing": [],
+    "answer": "Outside tests there are **four call sites**:\n\n| Caller | Location | Why it calls |\n|---|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` | `Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452` | A shopper applies a coupon code in the cart |\n| `CheckDiscountCouponFilter.CheckDiscountCouponAsync` (in `CheckDiscountCouponAttribute`) | `Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114` | An action filter applies a discount's coupon code automatically |\n| `ShoppingCartService.MigrateShoppingCartAsync` | `Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914` | Copies coupon codes to the account being signed in to |\n| `CustomerService.RemoveDiscountCouponCodeAsync` | `Libraries/Nop.Services/Customers/CustomerService.cs:979` | Re-applies the remaining codes while removing one |\n\nThe last one calls the method on `CustomerService` itself rather than through the interface, so a search for calls on `ICustomerService` alone would miss it."
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.14021329999999999,
+    "input": 13659,
+    "cached": 529213,
+    "output": 3268,
+    "requests": 5,
+    "seconds": 23.1427962500602,
+    "tools": {
+     "callers": 2,
+     "find_references": 1,
+     "get_source": 2,
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Gift card codes come from `GiftCardService.GenerateGiftCardCode`, which returns the first 13 characters of a new GUID. It has **three direct callers**.\n\n## 1. `OrderProcessingService.AddGiftCardsAsync` (line 1386)\nIt creates one code per unit, and only for gift card products.\n\n| What the user did | Route to it |\n|---|---|\n| Shopper confirmed an order at checkout | `CheckoutController.ConfirmOrder` / `OpcConfirmOrder` → `PlaceOrderAsync` |\n| Shopper approved a PayPal payment | PayPal Commerce plugin `ApproveOrder` / `ConfirmOrderPost` / `ApproveToken` → `PlaceOrderAsync` |\n| Admin processed the next recurring payment | `RecurringPaymentController.ProcessNextPayment` |\n| Customer retried a failed recurring payment | `OrderController.RetryLastRecurringPayment` |\n| Admin saved an edited order item\\* | `OrderController.EditOrderItem` → `UpdateOrderTotalsAsync` |\n| Admin added a product to an order\\* | `OrderController.AddProductToOrderDetails` → `UpdateOrderTotalsAsync` |\n\n\\*Only when `AutoUpdateOrderTotalsOnEditingOrder` is on. The installer sets it to off.\n\n`DeleteOrderItem` also calls `UpdateOrderTotalsAsync`, so it shows up in a caller tree, but it generates nothing because the item is already gone.\n\n## 2. Admin `OrderController.AddProductToOrderDetails` (line 1732)\nAn admin added a gift card product to an existing order. This runs whatever the auto-update setting is.\n\n## 3. Admin `GiftCardController.GenerateCouponCode` (line 200)\nAn admin clicked the generate code button on the gift card form (`_CreateOrUpdate.Info.cshtml`). It only returns a code to fill in the field and doesn't create a gift card itself.\n\n## Likely duplicate gift cards\nThis applies when auto-update is on. I found it by reading the code and haven't reproduced it.\n- **Adding a gift card product to an order** creates two sets of cards: one inside `UpdateOrderTotalsAsync`, then another in the controller. A quantity of 2 gives 4 cards.\n- **Saving an edited gift card item** creates a new card for every unit each time, without removing the existing ones, even if the quantity didn't change."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.07085490000000005,
+    "input": 3472,
+    "cached": 470869,
+    "output": 990,
+    "requests": 4,
+    "seconds": 8.465951291844249,
+    "tools": {
+     "find_symbol": 1,
+     "find_references": 2,
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "Only **two places** call the overload that takes an item id (`int`), and there are none in tests.\n\n| Caller | Location | When it runs |\n|---|---|---|\n| `ShoppingCartController.DeleteItem` (admin) | `Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76` | An admin with the manage current carts permission deletes a cart item |\n| `EventConsumer.HandleEventAsync(EntityInsertedEvent<ShoppingCartItem>)` (RFQ plugin) | `Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198` | A new cart item is inserted while RFQ (request for quote) is enabled. It removes any items in the current customer's cart that are linked to a quote |"
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.05895859999999997,
+    "input": 2248,
+    "cached": 362126,
+    "output": 1377,
+    "requests": 3,
+    "seconds": 11.18105620937422,
+    "tools": {
+     "find_references": 1,
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "**No, as long as all 14 lines change together.** A compiler-aware rename, such as your IDE's Rename, should cover them: the 12 calls below plus the two declarations (`ICustomerService` and `CustomerService.InsertCustomerAddressAsync` at `CustomerService.cs:1575`).\n\n| Project | File | Member (line) |\n|---|---|---|\n| Nop.Web | `Controllers/CheckoutController.cs` | `NewBillingAddress` (740), `NewShippingAddress` (897), `OpcSaveBilling` (1617), `OpcSaveShipping` (1774) |\n| Nop.Web | `Controllers/CustomerController.cs` | `Register` (1277), `AddressAdd` (1864) |\n| Nop.Web | `Areas/Admin/Controllers/CustomerController.cs` | `AddressCreate` (1273) |\n| PayPal Commerce plugin | `Services/PayPalCommerceServiceManager.cs` | `PrepareCustomerAddressAsync` (1012) |\n| Avalara tax plugin | `Components/AddressValidationViewComponent.cs` | `InvokeAsync` (154) |\n| Tests | `Nop.Services.Tests/Customers/CustomerServiceTests.cs` | `CanRemoveAddressAssignedAsBillingAddress` (69, 87) |\n| Tests | `Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs` | `SetUp` (68) |\n\nI found no mentions of the name in string literals, comments, views or config files, and no subclass of `CustomerService` in the repository.\n\n**What could still break** is code outside this repository. A separately built or installed plugin that calls the method, implements `ICustomerService` or overrides it would fail until updated and rebuilt. If that matters, keep the old name for a release as an `[Obsolete]` method that forwards to the new one.\n\nI checked for name clashes using `AddCustomerAddressAsync` as an example, and there are none on the interface or class. I haven't renamed anything or run a build."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.06604260000000006,
+    "input": 6793,
+    "cached": 245226,
+    "output": 1436,
+    "requests": 2,
+    "seconds": 10.11763362493366,
+    "tools": {
+     "get_source": 1
+    },
+    "missing": [],
+    "answer": "Only **two things** call `IOrderProcessingService.VoidOfflineAsync`. Either way, the order's payment status must be **Authorized** and its total must not be zero (`CanVoidOffline`).\n\n**1. An admin voids it offline**\n`OrderController.VoidOrderOffline` in the admin area, via the `voidorderoffline` button on the order edit page. It needs the order create/edit/delete permission, and vendors are blocked. It only records the void in the store and doesn't contact the payment provider.\n\n**2. PayPal reports a voided authorization**\n`PayPalCommerceWebhookController.WebhookHandler` → `PayPalCommerceServiceManager.HandleWebhookAsync` (line 3216), in the PayPal Commerce plugin. All of these must hold:\n- The plugin is connected and a webhook is configured for its URL.\n- PayPal verifies the webhook's signature.\n- The event's resource is an `Authorization` with status `VOIDED`.\n- Its `CustomId` matches the GUID of an existing order.\n\nIf the order isn't Authorized at that point, the webhook skips the void without raising an error.\n\n**What voiding does**\n`VoidOfflineAsync` sets the payment status to **Voided**, adds an order note, publishes `OrderVoidedEvent` and rechecks the order status. It **doesn't cancel the order**, so it doesn't by itself return stock or redeemed reward points. A cancelled order can still be voided if its payment is Authorized.\n\nThe separate **Void** button (`VoidOrder` → `VoidAsync`) asks the payment provider to void the payment and doesn't go through `VoidOfflineAsync`."
+   }
+  ]
+ },
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "without",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.2956372,
+    "input": 51330,
+    "cached": 220012,
+    "output": 6834,
+    "requests": 6,
+    "seconds": 49.73766462504864,
+    "tools": {
+     "Bash": 7
+    },
+    "missing": [],
+    "answer": "There are six ways a visitor can end up running it. All of them go through `CustomerRegistrationService.SignInCustomerAsync` (`Libraries/Nop.Services/Customers/CustomerRegistrationService.cs:467`), the only call to `MigrateShoppingCartAsync` I found. It runs only if the account being signed into is a different customer record from the visitor's current one.\n\n| # | What the visitor does | Entry point | Conditions |\n|---|---|---|---|\n| 1 | Logs in with email or username and password | `CustomerController.Login` POST (`:495`) | No MFA required, and not a phone login |\n| 2 | Enters a Google Authenticator code after the password (**plugin**) | `VerifyGoogleAuthenticator` (`Nop.Plugin.MultiFactorAuth.GoogleAuthenticator/Controllers/AuthenticationController.cs:101`) | MFA is active for that customer, and step 1 put the pending login in the session |\n| 3 | Logs in with Facebook (**plugin**) | `FacebookAuthentication/LoginCallback` → `ExternalAuthenticationService.cs:96` | Facebook identity is already linked to an account, and the visitor isn't logged in |\n| 4 | Sets a new password from a recovery email | `PasswordRecoveryConfirmPOST` (`CustomerController.cs:981`) | Valid, unexpired token |\n| 5 | Clicks an account activation link | `AccountActivation` GET (`:1461`) | Valid activation token |\n| 6 | Clicks an email change confirmation link | `EmailRevalidation` GET (`:1778`) | Valid token, and registration type is `EmailValidation` |\n\nFor 1, 2 and 4–6, a visitor already logged in as account A who completes the step for account B has A's cart moved into B.\n\n**Paths that look like they should migrate the cart but don't**\n\n- **Normal registration** (`CustomerController.cs:1333`) calls `SignInCustomerAsync`, but registration turns the current guest record into the account. The IDs match, so the migration is skipped and the cart is already there.\n- **First-time Facebook sign-up** (`ExternalAuthenticationService.cs:199`) skips it for the same reason. Linking Facebook while logged in never calls sign-in.\n- **Change password** (`CustomerController.cs:2019`) re-signs in the same customer, so it's skipped.\n- **Phone OTP login** (`CommonVerificationOtp`, `:705`) calls `_authenticationService.SignInAsync` directly. **The guest cart isn't carried over**, which looks like a bug.\n- **PunchOut plugin** (`PunchOutController.cs:81`) also signs in directly, so no migration.\n- **Changing username or email on the account page** also signs in directly, for the customer who is already logged in.\n\n**Worth a security look:** number 5 is a plain GET that signs in whoever clicks it. Someone could register an account and send their unused activation link to another person. From the code, clicking it would sign that person into the sender's account and move their cart there. Number 6 has the same pattern.\n\nI got this from reading the source and searching it, including the plugins; I didn't run the store or any tests."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.24744420000000006,
+    "input": 31148,
+    "cached": 556042,
+    "output": 6728,
+    "requests": 7,
+    "seconds": 48.13025199994445,
+    "tools": {
+     "Bash": 6
+    },
+    "missing": [],
+    "answer": "There are five calls to `AddRewardPointsHistoryEntryAsync` outside tests: one for registration, one for admin adjustments and three in order processing. Paths are under `src/`; \"OPS\" is `Libraries/Nop.Services/Orders/OrderProcessingService.cs`.\n\n| Change | Call | What causes it | Conditions |\n|---|---|---|---|\n| **+ Registration bonus** | `CustomerRegistrationService.cs:347` | Storefront registration form, or first-time Facebook sign-up (plugin) | Points enabled and `PointsForRegistration > 0`. Granted even if the account still awaits email validation or admin approval |\n| **+/− Manual adjustment** | Admin `CustomerController.cs:1183` | Admin's `RewardPointsHistoryAdd` on a customer | Non-zero; can be delayed, and positive amounts can expire |\n| **− Redeemed** | OPS`:814` | Saving a new order: checkout, including PayPal Commerce (plugin) | The order total used reward points |\n| **+ Earned** | OPS`:902` | An order becomes Complete | See below |\n| **− Earned points reversed** | OPS`:936` | Order cancelled or deleted | Points were awarded and are already active |\n| **+ Redeemed points returned** | OPS`:960` | Order cancelled or deleted | Points were redeemed on it |\n\n**What completes an order (earning)**\n\nThe order must be paid, and either need no shipping or be shipped or delivered (a setting decides which). The check can be triggered by:\n- placing an order, or a recurring payment renewal (admin, or the customer retrying one)\n- marking a shipment shipped or delivered\n- capturing payment, marking the order paid, or PayPal Commerce payment updates\n\nThe customer must be registered, and an order earns only once.\n\n**What cancels or deletes an order**\n- The customer cancels it from the storefront, if the store allows that.\n- An admin cancels it.\n- The `AutoCancelOrdersTask` scheduled task cancels an unpaid order.\n- An admin deletes it. If it was already cancelled, nothing is adjusted again.\n\n**Gaps that may matter**\n- **The admin order status dropdown** (`ChangeOrderStatus`, `OrderController.cs:877`) sets the status directly. Setting Complete or Cancelled there awards and reverses nothing.\n- **Refunds and voids** don't reverse earned or redeemed points by themselves. Only cancel and delete do.\n- **Repeat reversals look possible.** If an admin uses the dropdown to move a cancelled order back to an active status, cancelling or deleting it again would apply the reversals a second time.\n\n**Balance changes that bypass this method**\n- **Expiry:** unused points past their end date get a negative entry, written the next time the history or balance is read.\n- **Delayed activation:** pending points start counting once their activation time passes.\n- **Cancel or delete before activation:** the pending earned entry is simply deleted.\n- **Order edits:** `OrderTotalCalculationService.cs:285` can shrink a redemption entry without recalculating the stored balance. A later cancel would then return only the smaller amount.\n\nThis is from reading the code; I haven't run any of these flows, including the suspected problems."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.11531979999999986,
+    "input": 9973,
+    "cached": 509018,
+    "output": 2455,
+    "requests": 5,
+    "seconds": 19.37567195808515,
+    "tools": {
+     "Bash": 4
+    },
+    "missing": [],
+    "answer": "The compiler will force changes in six places, all under `src/`: the declaration, the implementation, three production calls and two test calls.\n\n**Signature**\n- `Libraries/Nop.Services/Security/IEncryptionService.cs:22`: add the parameter and its `<param>` doc.\n- `Libraries/Nop.Services/Security/EncryptionService.cs:110`: match the signature and use the value.\n\n**Production calls, all in `Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`**\n\n| Line | Method | Role |\n|---|---|---|\n| `:115` | `PasswordsMatch` | Verifies a password (login, old-password check, reuse check) |\n| `:322` | `RegisterCustomerAsync` | Hashes a new account's password |\n| `:427` | `ChangePasswordAsync` | Hashes a changed or reset password |\n\n**Tests**\n- `Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs:42` (`CanHashSha1`)\n- Same file, `:51` (`CanHashSha512`)\n\nBoth compare against hard-coded hashes, so those values also need updating if the new parameter changes the output.\n\nI found no plugin callers, other implementations, subclasses or mocks of `IEncryptionService`. The DI registrations (`NopStartup.cs:209`, `BaseNopTest.cs:382`) don't need changes.\n\n**What the compiler won't catch**\n\nIf the parameter changes the resulting hash:\n\n1. **The installer hashes the admin password itself.** `InstallRequiredData.cs:2351` calls `HashHelper.CreateHash` directly. Left alone, the admin password on a new install would not verify. The test setup may seed its admin through this installer too.\n2. **Existing stored passwords will stop matching.** `PasswordsMatch` has to hash the same way the stored value was created. If the value varies per password, you'll need to store it on `CustomerPassword` (with a migration) and give old rows a fallback.\n3. **There's already a similar mismatch to avoid copying.** `ChangePasswordAsync` can hash with `request.HashedPasswordFormat`, but `PasswordsMatch` always uses `_customerSettings.HashedPasswordFormat`. I didn't see a production caller that passes a different format, so it looks latent.\n\nWhat is the parameter for? An iteration count, a pepper and an algorithm option would each get their value from a different place, which decides what the three production calls pass. I haven't changed or compiled anything."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.0685112,
+    "input": 5602,
+    "cached": 323292,
+    "output": 1379,
+    "requests": 3,
+    "seconds": 10.53173741698265,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Outside tests there are four call sites, under `src/`:\n\n| Caller | When it runs |\n|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` (`Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452`) | A shopper submits a coupon on the cart page and at least one matching discount passes validation |\n| `CheckDiscountCouponAttribute` filter (`Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114`) | A GET request carries the discount coupon query parameter with a valid code. It's applied to `BasePublicController` and the Forums plugin's `BoardsController` |\n| `ShoppingCartService.MigrateShoppingCartAsync` (`Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914`) | Coupon codes are copied to the account at sign-in (the six routes from your first question) |\n| `CustomerService.RemoveDiscountCouponCodeAsync` (`Libraries/Nop.Services/Customers/CustomerService.cs:979`) | **Removing** a coupon: it clears them all, then re-applies the ones to keep. Its caller is `ShoppingCartController.cs:1568` |\n\nThe only test caller is `PriceCalculationServiceTests.cs:164`."
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.1674794999999999,
+    "input": 15461,
+    "cached": 704935,
+    "output": 3517,
+    "requests": 6,
+    "seconds": 25.730741332750767,
+    "tools": {
+     "Bash": 5
+    },
+    "missing": [],
+    "answer": "`GenerateGiftCardCode` has three direct callers. One of them, `AddGiftCardsAsync`, is a helper reached three ways. Paths are under `src/`; \"OPS\" is `Libraries/Nop.Services/Orders/OrderProcessingService.cs`.\n\n| Direct caller | What the user did | Codes created |\n|---|---|---|\n| `AddGiftCardsAsync` (OPS`:1386`), via `PlaceOrderAsync` (`:1347`) | A shopper placed an order containing a gift card product, including through PayPal Commerce | One per unit |\n| Same helper, via `ProcessNextRecurringPaymentAsync` (`:2064`) | An admin processed the next recurring payment, or the customer retried one, on an order with a gift card | One per unit, on each renewal |\n| Same helper, via `UpdateOrderTotalsAsync` (`:1832`) | An admin added a product to an order, or saved an edit to a gift card order line | One per unit, on every such save |\n| `AddProductToOrderDetails` (`Presentation/Nop.Web/Areas/Admin/Controllers/OrderController.cs:1732`) | An admin added a gift card product to an existing order | One per unit |\n| `GenerateCouponCode` (`Areas/Admin/Controllers/GiftCardController.cs:200`) | An admin clicked **Generate** on the gift card form | One code, only filled into the field; nothing is stored until the card is saved |\n\nThe `UpdateOrderTotalsAsync` route runs only if `AutoUpdateOrderTotalsOnEditingOrder` is on. It is off by default.\n\n**Likely bug: duplicate gift cards when that setting is on**\n- **Adding a gift card product to an order** creates two sets. `UpdateOrderTotalsAsync` makes one (called at `OrderController.cs:1705`), then the controller makes another at `:1732`. Adding quantity 1 would give two cards.\n- **Editing an existing gift card line** (`EditOrderItem`) adds a new card for each unit every time it's saved, and doesn't remove the old ones.\n\nThese new cards start out inactive, but they could all be activated later, so it's worth reproducing on a test store. I found this by reading the code and haven't run it."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.10255550000000002,
+    "input": 8580,
+    "cached": 522855,
+    "output": 1597,
+    "requests": 4,
+    "seconds": 12.362035540863872,
+    "tools": {
+     "Bash": 3
+    },
+    "missing": [],
+    "answer": "Two places call the `int` overload from outside `ShoppingCartService`, under `src/`:\n\n| Caller | When it runs |\n|---|---|\n| Admin `ShoppingCartController.DeleteItem` (`Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76`) | An admin deletes a row on the Current carts page (`CurrentCarts.cshtml:181`). Requires the `CURRENT_CARTS_MANAGE` permission |\n| RFQ plugin `EventConsumer.HandleEventAsync` (`Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198`) | A shopping cart item is inserted while RFQ is enabled. It removes any quote-linked items in the current customer's cart |\n\nThe `int` overload (`ShoppingCartService.cs:679`) looks the item up and, if it exists, passes it to the entity overload. A missing ID does nothing.\n\nAll the other calls I found, including those in tests, pass a `ShoppingCartItem`."
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.07166709999999998,
+    "input": 3392,
+    "cached": 411451,
+    "output": 1697,
+    "requests": 3,
+    "seconds": 11.978006875142455,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Renaming it won't break anything, as long as you update the interface, the implementation and all 12 calls together. Miss one and the build fails. I found no string, reflection or view references to the name. Paths are under `src/`.\n\n**Rename these two**\n- `Libraries/Nop.Services/Customers/ICustomerService.cs:647`\n- `Libraries/Nop.Services/Customers/CustomerService.cs:1575`\n\n**Storefront (6)**\n- `Presentation/Nop.Web/Controllers/CheckoutController.cs`:\n  - `:740` `NewBillingAddress`\n  - `:897` `NewShippingAddress`\n  - `:1617` `OpcSaveBilling`\n  - `:1774` `OpcSaveShipping`\n- `Presentation/Nop.Web/Controllers/CustomerController.cs`:\n  - `:1277` `Register`\n  - `:1864` `AddressAdd`\n\n**Admin (1)**\n- `Presentation/Nop.Web/Areas/Admin/Controllers/CustomerController.cs:1273` `AddressCreate`\n\n**Plugins (2)**\n- `Plugins/Nop.Plugin.Tax.Avalara/Components/AddressValidationViewComponent.cs:154` `InvokeAsync`\n- `Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:1012` `PrepareCustomerAddressAsync`\n\n**Tests (3)**\n- `Tests/Nop.Tests/Nop.Services.Tests/Customers/CustomerServiceTests.cs:69` and `:87`\n- `Tests/Nop.Tests/Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs:68`\n\nThe one risk outside this repo is third-party or private plugins. Any that call the old name would fail to compile, and already-built DLLs would fail at runtime when they reach the call. If that matters, keep the old method for a release, marked `[Obsolete]`, and have it call the new one.\n\nI checked by searching the source and haven't built after a rename."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.08483550000000006,
+    "input": 6529,
+    "cached": 424355,
+    "output": 1630,
+    "requests": 3,
+    "seconds": 12.390900624915957,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Two things can trigger it. Both require the order's payment status to be **Authorized** and its total to be non-zero (`CanVoidOffline`).\n\n**1. An admin marks it voided**\n- `VoidOrderOffline` on the order edit page (`Presentation/Nop.Web/Areas/Admin/Controllers/OrderController.cs:750`).\n- Requires `ORDERS_CREATE_EDIT_DELETE`, and vendors are blocked.\n- It only records the void in the store; no request goes to the payment provider.\n\n**2. PayPal Commerce reports a voided authorization**\n- PayPal posts a webhook to `PayPalCommerceWebhookController.WebhookHandler`, which calls `HandleWebhookAsync`.\n- When the resource is an authorization with status `VOIDED`, it calls `VoidOfflineAsync` (`Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:3216`).\n- The plugin must be connected, the webhook signature must verify, and the resource's custom ID must match an order.\n- If the order isn't eligible, it's skipped without an error.\n\n**What happens** (`OrderProcessingService.cs:3164`): payment status becomes Voided, an order note is added, `OrderVoidedEvent` is published and the order status is rechecked. It doesn't cancel the order, so it doesn't reverse reward points either.\n\nThe admin's other **Void** action, which goes through the payment provider, uses `VoidAsync` rather than this method."
+   }
+  ]
+ },
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "without",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.3044225,
+    "input": 53560,
+    "cached": 284905,
+    "output": 6172,
+    "requests": 7,
+    "seconds": 46.314633207861334,
+    "tools": {
+     "Bash": 12
+    },
+    "missing": [],
+    "answer": "A visitor reaches `MigrateShoppingCartAsync` through only one method, `CustomerRegistrationService.SignInCustomerAsync` (`Libraries/Nop.Services/Customers/CustomerRegistrationService.cs:467`). It calls it **only when the account being signed in differs from the current customer record**.\n\nPaths below are relative to `src/`. `CustomerController` means `Presentation/Nop.Web/Controllers/CustomerController.cs`.\n\n## Ways in that migrate the cart\n\n| # | What the visitor does | Entry point | Conditions |\n|---|---|---|---|\n| 1 | Logs in with email or username and password (`/login`, including the checkout-as-guest page) | `Login` POST, `CustomerController:495` | Valid credentials, no multi-factor step required, not using phone login |\n| 2 | Enters a Google Authenticator code after their password (**plugin**) | `VerifyGoogleAuthenticator`, `Nop.Plugin.MultiFactorAuth.GoogleAuthenticator/Controllers/AuthenticationController.cs:101` | Plugin active, password step already passed, valid code |\n| 3 | Logs in with Facebook (**plugin**) | `FacebookAuthentication/LoginCallback` → `ExternalAuthenticationService.AuthenticateAsync` → line 96 | Plugin active, Facebook account **already linked** to a store account, visitor not logged in |\n| 4 | Sets a new password from a recovery email (`/passwordrecovery/confirm`) | `PasswordRecoveryConfirmPOST`, `CustomerController:981` | Valid, unexpired token |\n| 5 | Clicks an account activation link (`/customer/activation`) | `AccountActivation`, `CustomerController:1461` | Valid token |\n| 6 | Clicks an email change confirmation link (`/customer/revalidateemail`) | `EmailRevalidation`, `CustomerController:1778` | Valid token, registration type is email validation |\n\nFor 4–6, a visitor already logged in as that account gets no migration.\n\n\"Current customer\" isn't necessarily a guest. If someone is logged in as account A and completes 1, 2, 4, 5 or 6 for account B, A's cart and coupon codes are migrated to B.\n\n## Calls `SignInCustomerAsync` but normally skips migration\nThese reach the sign-in method, but the account is already the current customer record:\n\n- **Standard registration** (`CustomerController:1333`): the current guest record is itself turned into the registered account. A logged-in user who registers is first switched to a new guest.\n- **First-time Facebook login that auto-registers** (`ExternalAuthenticationService.cs:199`): same reason.\n- **Change password** (`CustomerController:2019`): the user is already logged in as that account.\n\n## Signs a visitor in without migrating\nThese call `_authenticationService.SignInAsync` directly:\n\n- **Phone and one-time-code login** (`CustomerController:705`). A guest's cart isn't migrated by this route, unlike password login. That looks like it could be a bug.\n- **PunchOut plugin session start** (`PunchOutController.cs:81`).\n- **Changing your username or email on the account page** (`CustomerController:1550` and `1566`). This re-authenticates the same account.\n\nI found no other direct caller of `MigrateShoppingCartAsync` in the source, and no other plugin that calls `SignInCustomerAsync` or external authentication. This comes from reading and searching the code; I didn't run the store."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.30126140000000007,
+    "input": 41745,
+    "cached": 713674,
+    "output": 6295,
+    "requests": 8,
+    "seconds": 45.38825783273205,
+    "tools": {
+     "Bash": 9
+    },
+    "missing": [],
+    "answer": "There are **five call sites**: registration, redemption at checkout, the award on completion, two order-driven reversals, and a manual admin entry (the two reversals are separate calls). `OPS` below means `Libraries/Nop.Services/Orders/OrderProcessingService.cs`; paths are under `src/`.\n\n## 1. Registration bonus (+)\n`CustomerRegistrationService.cs:347`, when reward points are enabled and `PointsForRegistration > 0`.\n- The visitor submits the registration form.\n- A first-time Facebook login auto-registers them.\n\nThe points are added even if the account still needs email validation or admin approval.\n\n## 2. Spending points on an order (−)\n`SaveOrderDetailsAsync`, `OPS:814`, when the redeemed amount is above zero.\n- The order is placed through checkout (`CheckoutController`) or the PayPal Commerce plugin.\n\nThe points are taken at placement, even if payment is still pending. Recurring renewals use this method too, but their preparation step never sets a redeemed amount.\n\n## 3. Points earned on an order (+)\n`AwardRewardPointsAsync`, `OPS:902`, when the order status **becomes Complete**. That means it is paid and needs no shipping, or is delivered (or merely shipped, if `CompleteOrderWhenDelivered` is off).\n\nThese steps can trigger it:\n- Placing an order, or processing a recurring payment (admin, or a customer retrying a failed one)\n- Marking as paid, or capturing payment\n- Shipping or delivering a shipment\n- PayPal Commerce payment updates\n\nThe customer must be registered and the order must meet the minimum total. Each order earns only once. With an activation delay set, the entry is created now but counts later.\n\n## 4. Taking back earned points (−)\n`ReduceRewardPointsAsync`, `OPS:936`, only if the order had earned points that are already active.\n- **Order cancelled:** by an admin, by the customer, or by the auto-cancel task (unpaid orders).\n- **Order deleted:** by an admin, if it isn't already cancelled.\n\nIf the points aren't active yet, the entry is deleted instead, without this method.\n\n## 5. Returning spent points (+)\n`ReturnBackRedeemedRewardPointsAsync`, `OPS:960`. It has the same triggers as 4: cancel (`OPS:2481`) and delete (`OPS:1925`).\n\n## 6. Manual adjustment (+ or −)\nAn admin with customer edit permission uses `RewardPointsHistoryAdd` (`Areas/Admin/Controllers/CustomerController.cs:1183`). It can be delayed, and positive amounts can expire.\n\n## What doesn't change points\n- **Refunds and voids**, full or partial, don't take back earned points or return spent ones unless the order is also cancelled.\n- **Editing the order status by hand** in admin (`Areas/Admin/Controllers/OrderController.cs:892`) skips the reward logic.\n\n## Problems I noticed in the code\n- **Points can be returned twice.** Cancel an order, edit its status back by hand, then cancel or delete it again. The redeemed points are returned again, and already-active earned points are deducted again.\n- **Points can be stranded.** Set an order to Cancelled by hand, then delete it. Nothing is returned or taken back.\n- **Customers may be able to cancel paid orders.** The button shows only while payment is pending (`Factories/OrderModelFactory.cs:576`). The `CancelOrder` action (`Controllers/OrderController.cs:220`) checks only the store setting, ownership and that the order isn't already cancelled. With `AllowCustomersCancelOrders` on, requesting the URL directly should cancel a paid or completed order and move points. This is worth fixing first.\n\n## Balance changes that bypass this method\nExpiring points and activating delayed points happen inside `RewardPointService` when the balance or history is read.\n\nAll of this comes from reading the code; I didn't run any of these scenarios."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.050121299999999924,
+    "input": 3841,
+    "cached": 220193,
+    "output": 1275,
+    "requests": 2,
+    "seconds": 10.045160999987274,
+    "tools": {
+     "Bash": 1
+    },
+    "missing": [
+     "check password",
+     "register",
+     "change password"
+    ],
+    "answer": "Adding a required parameter means editing **7 places in 4 files**: the declaration, the implementation, 3 production calls and 2 test calls. Paths are under `src/`.\n\n**Signature**\n- `Libraries/Nop.Services/Security/IEncryptionService.cs:22`: add the parameter, plus a `<param>` doc comment.\n- `Libraries/Nop.Services/Security/EncryptionService.cs:110`: add it to the `virtual` implementation and use it there.\n\n**Production calls**, all in `Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`\n\n| Line | What it does |\n|---|---|\n| 115 | Hashes the entered password to compare it with the stored one (login check) |\n| 322 | Hashes the password at registration |\n| 427 | Hashes the new password on a password change or reset |\n\n**Tests**, in `Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs`\n- Line 42: the SHA1 case.\n- Line 51: the SHA512 case.\n\nIf the new value affects the hash, the expected strings in those two tests will need updating too.\n\nMy search found no other implementations of the interface, subclasses of `EncryptionService`, mocks of the method or calls from plugins. Any third-party plugin outside this repo that implements, overrides or calls it would break.\n\n**Check this before you make the change:** if the parameter changes the hash output (an iteration count or a pepper, say), line 115 will stop matching every password already stored, and those customers won't be able to log in. You would need to store the value, or a hash version, with each `CustomerPassword`, verify old hashes the old way, and rehash after a successful login. If the parameter doesn't affect the output, the 7 edits are enough.\n\nI haven't made the edit or compiled anything. What is the parameter for? With that I can say which case applies, or make the change."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.07928609999999991,
+    "input": 5085,
+    "cached": 460261,
+    "output": 1294,
+    "requests": 4,
+    "seconds": 10.405851542018354,
+    "tools": {
+     "Bash": 3
+    },
+    "missing": [],
+    "answer": "There are four direct call sites outside tests. Paths are under `src/`.\n\n| Caller | When it runs |\n|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` (`Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452`) | A shopper enters a valid coupon code in the cart |\n| `CheckDiscountCouponFilter.CheckDiscountCouponAsync` (`Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114`) | A GET request carries a valid coupon code in the query string. The filter is applied on `BasePublicController`, and search engines are ignored |\n| `ShoppingCartService.MigrateShoppingCartAsync` (`Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914`) | Coupon codes are copied to the account at sign-in (the paths from your first question) |\n| `CustomerService.RemoveDiscountCouponCodeAsync` (`Libraries/Nop.Services/Customers/CustomerService.cs:979`) | It clears all codes, then re-applies the ones being kept. Its caller is `ShoppingCartController.RemoveDiscountCoupon` (line 1568) |\n\nThe last one is easy to overlook: **removing** a coupon also calls this method, so a change to how applying works affects removal too.\n\nThe only test call is `PriceCalculationServiceTests.cs:164`. I found no plugin that calls it."
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.14942679999999997,
+    "input": 14681,
+    "cached": 611068,
+    "output": 2962,
+    "requests": 5,
+    "seconds": 22.767782833892852,
+    "tools": {
+     "Bash": 4
+    },
+    "missing": [],
+    "answer": "`GenerateGiftCardCode` has three call sites, all under `src/`.\n\n## 1. `AddGiftCardsAsync`\n`Libraries/Nop.Services/Orders/OrderProcessingService.cs:1386`\n\nThis creates one card and code per unit of a gift card product. It's reached three ways:\n\n| What the user did | Path |\n|---|---|\n| Shopper placed an order containing a gift card, through normal checkout or PayPal Commerce | `PlaceOrderAsync` → `MoveShoppingCartItemsToOrderItemsAsync` (line 1347) |\n| A recurring payment created a new order: an admin processed the next payment, or a customer retried a failed one | `ProcessNextRecurringPaymentAsync` (line 2064) |\n| Admin edited an order, **with `AutoUpdateOrderTotalsOnEditingOrder` on** (off by default) | `UpdateOrderTotalsAsync` (line 1832), from saving an order item or adding a product to the order |\n\n## 2. Admin adds a product to an existing order\n`Presentation/Nop.Web/Areas/Admin/Controllers/OrderController.cs:1732`, in `AddProductToOrderDetails`\n\nIf the added product is a gift card, this creates one card per unit, regardless of that setting.\n\n## 3. Admin clicks \"Generate\" on the gift card form\n`Presentation/Nop.Web/Areas/Admin/Controllers/GiftCardController.cs:200`, in `GenerateCouponCode`\n\nThis only returns a code to fill the field. No card exists until the admin saves the form, and they can type their own code instead.\n\n## Likely bug: extra gift cards on order edits\nWith `AutoUpdateOrderTotalsOnEditingOrder` on, the code shows two problems:\n\n- **Saving a gift card order item** creates a new set of cards, one per unit of the saved quantity, on top of the existing ones. It doesn't check what already exists, so even an unchanged quantity adds more, every time you save.\n- **Adding a gift card product to an order** creates two sets: one at line 1832 (called from `OrderController.cs:1705`) and another at line 1732.\n\nThe new cards start out inactive, but the order's gift card activation rules could later make them spendable. I'd confirm this on a test store by turning the setting on, saving a gift card item twice and checking the gift card list. I found it by reading the code and haven't reproduced it."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.0802581,
+    "input": 6862,
+    "cached": 403661,
+    "output": 1246,
+    "requests": 3,
+    "seconds": 10.135369957890362,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Only two places outside the service itself use the `int shoppingCartItemId` overload, both passing the default options. Paths are under `src/`.\n\n1. **Admin deletes an item from a customer's cart.** `ShoppingCartController.DeleteItem` (`Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76`) is called from the Current Carts page and requires the permission to manage current carts.\n2. **RFQ plugin removes quote items from the cart.** `EventConsumer.HandleEventAsync` (`Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198`) runs when a new cart item is inserted and RFQ is enabled. It deletes the current customer's cart items that are tied to a quote.\n\nThe overload's own implementation (`ShoppingCartService.cs:679`) loads the item by ID and, if it exists, passes it to the item overload (line 684). All the other calls I found, including the tests, pass a `ShoppingCartItem`.\n\nSo a change made only to the ID overload affects just those two paths. A change to the item overload affects them too."
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.07440520000000006,
+    "input": 3387,
+    "cached": 421732,
+    "output": 1870,
+    "requests": 3,
+    "seconds": 13.279821959324181,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "**Not if you update every reference.** Missed callers fail at compile time, and I found no string, reflection or Razor references to the name. The exception is compiled third-party plugins outside this repo, which would fail at runtime until rebuilt against the new name.\n\nTo rename it, change the declaration (`Libraries/Nop.Services/Customers/ICustomerService.cs:647`), the implementation (`CustomerService.cs:1575` in the same folder) and these **12 calls** (paths under `src/`):\n\n**Storefront and admin (7)**\n\n| Location | Method |\n|---|---|\n| `Presentation/Nop.Web/Controllers/CheckoutController.cs:740` | `NewBillingAddress` |\n| `Presentation/Nop.Web/Controllers/CheckoutController.cs:897` | `NewShippingAddress` |\n| `Presentation/Nop.Web/Controllers/CheckoutController.cs:1617` | `OpcSaveBilling` |\n| `Presentation/Nop.Web/Controllers/CheckoutController.cs:1774` | `OpcSaveShipping` |\n| `Presentation/Nop.Web/Controllers/CustomerController.cs:1277` | `Register` |\n| `Presentation/Nop.Web/Controllers/CustomerController.cs:1864` | `AddressAdd` |\n| `Presentation/Nop.Web/Areas/Admin/Controllers/CustomerController.cs:1273` | `AddressCreate` |\n\n**Plugins (2)**\n- `Plugins/Nop.Plugin.Tax.Avalara/Components/AddressValidationViewComponent.cs:154`\n- `Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:1012`\n\n**Tests (3)**\n- `Tests/Nop.Tests/Nop.Services.Tests/Customers/CustomerServiceTests.cs:69` and `:87`\n- `Tests/Nop.Tests/Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs:68`\n\nWhen you build afterwards, build the whole solution, including the plugin and test projects. Building only `Nop.Web` may not compile all of them, so a missed caller could slip through. I haven't made the rename or run a build."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.10555329999999996,
+    "input": 10854,
+    "cached": 438133,
+    "output": 1834,
+    "requests": 3,
+    "seconds": 13.038856375031173,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "`VoidOfflineAsync` has two callers: an admin action and the PayPal Commerce webhook. Both require the order's payment status to be **Authorized** and its total to be non-zero (`CanVoidOffline`, `OrderProcessingService.cs:3142`). Paths are under `src/`.\n\n## 1. An admin voids it offline\nThe void offline button on the admin order page posts to `VoidOrderOffline` (`Presentation/Nop.Web/Areas/Admin/Controllers/OrderController.cs:750`).\n- It needs permission to create, edit and delete orders.\n- Vendors are blocked.\n- It only updates nopCommerce and doesn't ask the payment gateway to release the authorization.\n\n## 2. PayPal reports a voided authorization\nThe route is `POST Plugins/PayPalCommerce/Webhook` → `HandleWebhookAsync` → `Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:3216`.\n\nAll of these must hold:\n- The plugin is connected and its webhook is found at PayPal.\n- The request passes PayPal's signature verification.\n- The resource is an authorization with status `VOIDED`.\n- Its custom ID matches a nopCommerce order.\n\nVoiding the authorization on PayPal's side, for example from the PayPal dashboard, would arrive this way. If the order isn't Authorized or has a zero total, it's skipped without an error.\n\n## What happens\n- Payment status becomes `Voided` and an order note is added.\n- `OrderVoidedEvent` is raised, which the Avalara tax plugin listens for.\n- The order status is rechecked. Voiding **doesn't cancel the order**, so it doesn't by itself return stock or reward points.\n\nThe online void (`VoidAsync`, which calls the payment gateway) is a separate method and doesn't go through `VoidOfflineAsync`. The tests I found call only `CanVoidOffline`, not `VoidOfflineAsync` itself."
+   }
+  ]
+ },
+ {
+  "corpus": "nopcommerce",
+  "set": "callers",
+  "arm": "without",
+  "model": "claude-sonnet-5-6",
+  "turns": [
+   {
+    "question": "what can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included",
+    "cost": 0.2497191,
+    "input": 40339,
+    "cached": 278411,
+    "output": 6055,
+    "requests": 7,
+    "seconds": 46.541978124994785,
+    "tools": {
+     "Bash": 8
+    },
+    "missing": [],
+    "answer": "There are **six ways** a visitor can get `MigrateShoppingCartAsync` to run. All go through one caller, `CustomerRegistrationService.SignInCustomerAsync` (`Libraries/Nop.Services/Customers/CustomerRegistrationService.cs:456`, call at line 467). It only migrates when the current customer is a **different** record from the one being signed in.\n\n| # | What the visitor does | Entry point | Conditions |\n|---|---|---|---|\n| 1 | Logs in with email or username and password | `CustomerController.Login` POST (line 495) | Not phone login, and no MFA required |\n| 2 | Enters a Google Authenticator code after the password | **Google Authenticator plugin**, `AuthenticationController.VerifyGoogleAuthenticator` (line 101) | MFA applies to the account |\n| 3 | Logs in with Facebook | **Facebook plugin**, `FacebookAuthentication/LoginCallback` → `ExternalAuthenticationService.AuthenticateAsync` | Facebook account already linked, visitor not signed in |\n| 4 | Sets a new password from a recovery email | `PasswordRecoveryConfirmPOST` (line 981) | Valid, unexpired token |\n| 5 | Clicks an account activation link | `AccountActivation` (line 1461) | Valid token |\n| 6 | Clicks an email change confirmation link | `EmailRevalidation` (line 1778) | Valid token, registration type is `EmailValidation` |\n\nLine numbers in rows 1 and 4–6 are in `Presentation/Nop.Web/Controllers/CustomerController.cs`.\n\n**Already signed in as someone else:** through 1, 2, 4, 5 or 6, a visitor signed in as account A who authenticates as account B has A's cart migrated into B, not just a guest cart. Facebook refuses this with \"account already assigned\".\n\n**Reaches `SignInCustomerAsync` but doesn't migrate**, because the current customer is already the target:\n- Standard registration: the guest record itself becomes the registered account, so the cart is already on it.\n- First-time Facebook sign-up: same reason.\n- Changing your password while signed in (line 2019).\n\n**Signs a visitor in and skips migration entirely**, by calling `IAuthenticationService.SignInAsync` directly:\n- **Phone (SMS code) login**, `CommonVerificationOtp` (line 705). This looks like a bug: a guest who fills a cart and then logs in by phone leaves it behind on the guest record.\n- **PunchOut plugin**, `PunchOutController.Start` (line 81). This may be deliberate for procurement sessions; I didn't check.\n- Changing your username or email on the profile page (lines 1550 and 1566). This is the same customer, so there is nothing to migrate.\n\nI found no other plugin in this repo that reaches it. This comes from searching and reading the source; I didn't run any of these flows."
+   },
+   {
+    "question": "what are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it",
+    "cost": 0.25723280000000004,
+    "input": 34908,
+    "cached": 462488,
+    "output": 7138,
+    "requests": 6,
+    "seconds": 48.268571792170405,
+    "tools": {
+     "Bash": 6
+    },
+    "missing": [],
+    "answer": "There are **five calls** to `AddRewardPointsHistoryEntryAsync` in the application code (a sixth is in a test). Between them they give five kinds of balance change.\n\n### 1. Points for registering (+)\n`RegisterCustomerAsync`, if reward points are enabled and `PointsForRegistration > 0`:\n- the storefront registration form (`CustomerController.Register`)\n- first-time external sign-up, such as through the Facebook plugin\n\nThe points are added at registration, even if the account still needs email validation or admin approval.\n\n### 2. Points spent at checkout (−)\n`PlaceOrderAsync` → `SaveOrderDetailsAsync`, when the customer redeems points:\n- normal checkout confirm\n- one-page checkout confirm\n- the PayPal Commerce plugin's order placement\n\nRecurring renewals use the same save method, but I saw nothing that sets redeemed points for them.\n\n### 3. Points earned on an order (+)\n`AwardRewardPointsAsync` runs when `SetOrderStatusAsync` moves an order to **Complete**. That takes a paid order which either needs no shipping or has reached Shipped or Delivered (depending on `CompleteOrderWhenDelivered`). The customer must not be a guest.\n\n| What gets the order there | Who or what causes it |\n|---|---|\n| Order placed already paid, nothing to ship | Checkout, PayPal Commerce |\n| Mark as paid | Admin; PayPal Commerce |\n| Capture | Admin |\n| Ship or deliver a shipment | Admin, single or bulk |\n| `CheckOrderStatusAsync` | PayPal Commerce |\n| Recurring renewal that is already complete | Admin \"process next payment\"; customer \"retry last payment\" |\n\nDelayed points (`ActivationDelay > 0`) are recorded now and count from the activation date.\n\n### 4. Earned points taken back (−) and 5. redeemed points returned (+)\n\n| Trigger | Takes back earned | Returns redeemed |\n|---|---|---|\n| Admin cancels | Yes | Yes |\n| Customer cancels (if `AllowCustomersCancelOrders`) | Yes | Yes |\n| `AutoCancelOrdersTask` (unpaid orders) | Yes, if any were earned | Yes |\n| Admin deletes an order that isn't cancelled | Yes | Yes |\n\nIf the earned points haven't activated yet, the pending entry is deleted instead of adding a negative one.\n\n### Admin manual adjustment (+ or −)\n`Admin/CustomerController.RewardPointsHistoryAdd`, with optional activation delay and expiry.\n\n### What does not change points\n- **Refunds and voids**, full or partial, online or offline. A refunded order keeps its earned points and doesn't return redeemed ones unless it is also cancelled or deleted.\n- **Admin \"change order status\"** (`Admin/OrderController.ChangeOrderStatus`) sets the status directly. Setting Complete awards nothing, and setting Cancelled reverses nothing.\n\n### Likely bugs in the manual status path\nThese follow from the code, but I haven't reproduced them:\n- **Double reversal:** cancel an order, manually set it back to Pending, then cancel again. Redeemed points are returned twice, and any earned points are deducted twice.\n- **Lost reversal:** manually set an order to Cancelled, then delete it. Deletion skips the reversal because the order already looks cancelled.\n\nThe balance can also change **without** this method, through delayed points activating, points expiring, and pending or history entries being deleted. I didn't trace those paths."
+   },
+   {
+    "question": "I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included?",
+    "cost": 0.10150229999999993,
+    "input": 8384,
+    "cached": 406763,
+    "output": 2731,
+    "requests": 4,
+    "seconds": 21.205911499913782,
+    "tools": {
+     "Bash": 3
+    },
+    "missing": [],
+    "answer": "Changing the signature breaks **seven places** at compile time. There is also one place that won't break but may need the same change. Paths are under `src/`.\n\n**Declaration and implementation**\n1. `Libraries/Nop.Services/Security/IEncryptionService.cs:22`, plus its `<param>` doc comment\n2. `Libraries/Nop.Services/Security/EncryptionService.cs:110`, plus its doc comment. It spells the salt argument `saltkey`, while the interface has `saltKey`.\n\n**Callers, all in `Libraries/Nop.Services/Customers/CustomerRegistrationService.cs`**\n\n3. Line 115, `PasswordsMatch`: verifies a password at login, checks the old password on change, and compares against previous passwords\n4. Line 322, `RegisterCustomerAsync`\n5. Line 427, `ChangePasswordAsync`\n\n**Tests, in `Tests/Nop.Tests/Nop.Services.Tests/Security/EncryptionServiceTests.cs`**\n\n6. Line 42, `CanHashSha1`\n7. Line 51, `CanHashSha512`\n\nBoth tests assert exact hash strings. If the new parameter changes the output, update the expected values too.\n\n**Won't break the build, but check it**\n\n`Libraries/Nop.Services/Installation/InstallRequiredData.cs:2351` hashes the initial admin password by calling `HashHelper.CreateHash` directly, bypassing `IEncryptionService`. If your parameter affects the hash (a pepper or iteration count, say) and you don't apply it here, the admin account on a fresh install won't be able to log in.\n\n**If the parameter changes the hash output**\n- **Existing passwords:** they would stop verifying. You'd need to store the value or a version with each `CustomerPassword`, so `PasswordsMatch` can use what the password was created with, or else migrate or force resets.\n- **An existing mismatch to avoid copying:** `ChangePasswordAsync` can hash with `request.HashedPasswordFormat`, but `PasswordsMatch` always verifies with `_customerSettings.HashedPasswordFormat`. A per-request value for your parameter would run into the same problem.\n\nI found no calls in plugins or in the web projects, and no other implementations or mocks of the interface. Any plugin outside this repo that calls or implements it would also break. The registration service tests need no edits to compile, but run them as well. I haven't built or run anything.\n\nWhat is the parameter? That decides whether you only need the seven edits or also a data migration."
+   },
+   {
+    "question": "who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests?",
+    "cost": 0.06618990000000002,
+    "input": 5428,
+    "cached": 325639,
+    "output": 1193,
+    "requests": 3,
+    "seconds": 9.133244500029832,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Outside tests, there are **four call sites**, all under `src/`:\n\n| Caller | When it runs |\n|---|---|\n| `ShoppingCartController.ApplyDiscountCoupon` (`Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1452`) | The customer submits a coupon code on the cart page and it passes validation |\n| `CheckDiscountCouponAttribute` filter (`Presentation/Nop.Web.Framework/Mvc/Filters/CheckDiscountCouponAttribute.cs:114`) | A GET request carries the coupon query parameter and the code is valid. The filter is on `BasePublicController` and the Forums plugin's `BoardsController` |\n| `ShoppingCartService.MigrateShoppingCartAsync` (`Libraries/Nop.Services/Orders/ShoppingCartService.cs:1914`) | A cart is migrated at sign-in, carrying coupon codes over. These are the six sign-in paths from your first question |\n| `CustomerService.RemoveDiscountCouponCodeAsync` (`Libraries/Nop.Services/Customers/CustomerService.cs:979`) | Removing a coupon clears the whole list, then re-applies each remaining code. Its one non-test caller is in `ShoppingCartController`, at line 1568 |"
+   },
+   {
+    "question": "where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there",
+    "cost": 0.14690570000000003,
+    "input": 13773,
+    "cached": 586577,
+    "output": 3318,
+    "requests": 5,
+    "seconds": 23.11356604192406,
+    "tools": {
+     "Bash": 4
+    },
+    "missing": [],
+    "answer": "There are **three direct calls**. All paths are under `src/`.\n\n### 1. `OrderProcessingService.AddGiftCardsAsync` (line 1386)\nIt generates one code per unit, only for gift card products. Three paths reach it:\n\n| Path | What the user did |\n|---|---|\n| `PlaceOrderAsync` (line 1347) | Customer placed an order containing a gift card: checkout confirm, one-page checkout, or PayPal Commerce |\n| `ProcessNextRecurringPaymentAsync` (line 2064) | A recurring order with a gift card renewed: admin clicked \"process next payment\", or the customer clicked \"retry last payment\" |\n| `UpdateOrderTotalsAsync` (line 1832) | Admin saved an edit to a gift card order item (`EditOrderItem`), or added a gift card product to an order (`AddProductToOrderDetails`). Only if `AutoUpdateOrderTotalsOnEditingOrder` is on, which is off on a fresh install |\n\n`DeleteOrderItem` also calls `UpdateOrderTotalsAsync`, but the item is already gone, so no code is generated.\n\n### 2. `Admin/OrderController.AddProductToOrderDetails` (line 1732)\nAdmin added a gift card product to an existing order. It generates one code per unit, whatever that setting says.\n\n### 3. `Admin/GiftCardController.GenerateCouponCode` (line 200)\nAdmin clicked **Generate** next to the coupon code field on the gift card form. This only returns a code to the page; nothing is stored until the form is saved.\n\n### Likely bug: extra gift cards when editing orders\nWith `AutoUpdateOrderTotalsOnEditingOrder` on:\n- **Adding a gift card product** creates **twice** as many cards as units. `UpdateOrderTotalsAsync` creates one set (controller line 1705), then the controller creates another.\n- **Each save of an existing gift card item** with a quantity above zero creates a fresh set for the full quantity, even if nothing changed. I saw no check for cards already issued.\n\nI found this by reading the code and haven't reproduced it. To test it, turn the setting on, add one gift card product to an order, and check the gift card list; I'd expect two entries."
+   },
+   {
+    "question": "IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself?",
+    "cost": 0.08012350000000001,
+    "input": 6947,
+    "cached": 384815,
+    "output": 1387,
+    "requests": 3,
+    "seconds": 10.706779500003904,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "Only **two places outside the service** call the `int` overload (paths under `src/`):\n\n1. **Admin \"delete cart item\"**: `Presentation/Nop.Web/Areas/Admin/Controllers/ShoppingCartController.cs:76`, in `DeleteItem(int id)`. It requires the `CURRENT_CARTS_MANAGE` permission.\n2. **RFQ (request for quote) plugin**: `Plugins/Nop.Plugin.Misc.RFQ/Services/EventConsumer.cs:198`, passing `quoteItem.ShoppingCartItemId!.Value`. It runs when any shopping cart item is inserted and RFQ is enabled, and removes the quote-linked items from the current customer's cart.\n\nThe `int` overload (`Libraries/Nop.Services/Orders/ShoppingCartService.cs:679`) looks the item up and, if it exists, hands it to the item overload. A missing id does nothing.\n\nAll the other calls I found pass a `ShoppingCartItem` object, including those in the tests."
+   },
+   {
+    "question": "would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included",
+    "cost": 0.04626260000000004,
+    "input": 1841,
+    "cached": 267606,
+    "output": 1215,
+    "requests": 2,
+    "seconds": 8.834263707976788,
+    "tools": {
+     "Bash": 1
+    },
+    "missing": [],
+    "answer": "**Renaming it won't break anything in this repo if you rename every reference together.** Miss one and the build fails. I found no references by string, such as reflection or config, so nothing should fail only at runtime.\n\nThere are **14 lines to change**: the declaration, the implementation and 12 calls. All paths are under `src/`.\n\n**Declaration and implementation**\n- `Libraries/Nop.Services/Customers/ICustomerService.cs:647`\n- `Libraries/Nop.Services/Customers/CustomerService.cs:1575`\n\n**Web app (7 calls, in `Presentation/Nop.Web`)**\n\n| File | Lines |\n|---|---|\n| `Controllers/CheckoutController.cs` | 740, 897, 1617, 1774 |\n| `Controllers/CustomerController.cs` | 1277, 1864 |\n| `Areas/Admin/Controllers/CustomerController.cs` | 1273 |\n\n**Plugins (2 calls)**\n- `Plugins/Nop.Plugin.Tax.Avalara/Components/AddressValidationViewComponent.cs:154`\n- `Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceServiceManager.cs:1012`\n\n**Tests (3 calls, in `Tests/Nop.Tests`)**\n- `Nop.Services.Tests/Customers/CustomerServiceTests.cs:69` and `:87`\n- `Nop.Web.Tests/Public/Factories/CheckoutModelFactoryTests.cs:68`\n\n**Outside the repo** is where it could break. Third-party plugins that call the method, or override it (it's `virtual`), would fail to compile. Already-compiled ones would likely throw `MissingMethodException` when they reach the call. If you ship to such plugins, keep the old name for a release as an `[Obsolete]` method that forwards to the new one.\n\nAn IDE rename should handle all 14, provided the plugin and test projects are loaded in the solution. Build the whole solution afterwards; I haven't built it."
+   },
+   {
+    "question": "what can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync?",
+    "cost": 0.09247739999999993,
+    "input": 8669,
+    "cached": 412874,
+    "output": 1653,
+    "requests": 3,
+    "seconds": 12.432679709047079,
+    "tools": {
+     "Bash": 2
+    },
+    "missing": [],
+    "answer": "There are **two causes** in this repo. Both need the order to have payment status **Authorized** and a non-zero total (`CanVoidOffline`).\n\n1. **An admin clicks \"Void (offline)\"** on the order page. This runs `Admin/OrderController.VoidOrderOffline` (line 750) and needs the `ORDERS_CREATE_EDIT_DELETE` permission. Vendors are blocked.\n\n2. **PayPal Commerce reports a voided authorization.** PayPal posts a webhook to `PayPalCommerceWebhookController.WebhookHandler`, and `HandleWebhookAsync` calls the method (`Services/PayPalCommerceServiceManager.cs:3216`) when:\n   - the plugin is connected and its webhook is configured\n   - PayPal confirms the webhook signature\n   - the resource is an `Authorization` with status `VOIDED`\n   - its `CustomId` matches an existing order's GUID\n\n   If the order isn't eligible, this path silently skips the void.\n\n**What happens:** payment status becomes Voided, an order note is added, `OrderVoidedEvent` is published and the order status is rechecked. The order is **not** cancelled. `CanVoidOffline` even allows orders that are already cancelled, because that check is commented out.\n\nThe admin's separate **Void** button calls `VoidAsync`, which goes through the payment method, not `VoidOfflineAsync`. I found no scheduled task or other plugin that calls the offline method, and the tests only exercise `CanVoidOffline`."
+   }
+  ]
+ }
+]
