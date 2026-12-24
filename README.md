@@ -45,6 +45,26 @@ For one kind of question, yes. In real Claude Code sessions with Sonnet 5.6 on n
 calls this?" questions cost **17% less and took 8% less time**, with answers about as good. The questions and the pass mark
 were [committed before the test](benchmarks/callers-test.md).
 
+<details>
+<summary>The questions, and what each one cost</summary>
+
+| | Question, as asked | With | Without | Cost |
+| --- | --- | ---: | ---: | ---: |
+| 1 | What can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included | $0.208 | $0.283 | -26% |
+| 2 | What are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it | $0.282 | $0.269 | +5% |
+| 3 | I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included? | $0.076 | $0.089 | -15% |
+| 4 | Who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests? | $0.040 | $0.071 | -44% |
+| 5 | Where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there | $0.138 | $0.155 | -11% |
+| 6 | IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself? | $0.070 | $0.088 | -20% |
+| 7 | Would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included | $0.048 | $0.064 | -25% |
+| 8 | What can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync? | $0.063 | $0.094 | -33% |
+
+Average of three sessions with CallThread and three without. Setup: Claude Code 2.1.352, `claude-sonnet-5-6` at medium
+effort, [nopCommerce](https://github.com/nopSolutions/nopCommerce) at commit `ccb4dcc`. Each session asked all eight
+questions in this order. The [full answers and token counts](benchmarks/data/callers-2026-12-23.json) are in the repository.
+
+</details>
+
 It isn't a general token saver. Across mixed questions the difference was about 6%, which may be chance, and with Opus
 there was none. An early scripted benchmark of this project claimed 79%; [live sessions showed otherwise](benchmarks/README.md).
 

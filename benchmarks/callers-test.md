@@ -33,6 +33,19 @@ Session costs: 0.92, 0.95, 0.90 with; 1.15, 1.14, 1.04 without. Every session wi
 without. With three a side that ordering happens by luck 1 time in 20. Seven of the eight questions were cheaper on
 average; the broadest (reward points) cost 5% more.
 
+### Per question
+
+| | Question, as asked | With | Without | Cost |
+| --- | --- | ---: | ---: | ---: |
+| 1 | What can a visitor do that ends up running IShoppingCartService.MigrateShoppingCartAsync? list every way in, plugins included | $0.208 | $0.283 | -26% |
+| 2 | What are all the ways a customer's reward points balance can change through IRewardPointService.AddRewardPointsHistoryEntryAsync? go up to the action or order step that causes it | $0.282 | $0.269 | +5% |
+| 3 | I want to add a required parameter to IEncryptionService.CreatePasswordHash. what code has to change, tests included? | $0.076 | $0.089 | -15% |
+| 4 | Who calls ICustomerService.ApplyDiscountCouponCodeAsync outside of tests? | $0.040 | $0.071 | -44% |
+| 5 | Where do gift card codes get generated? list each place that calls GenerateGiftCardCode and what the user did to get there | $0.138 | $0.155 | -11% |
+| 6 | IShoppingCartService.DeleteShoppingCartItemAsync has two overloads. which code calls the one that takes an item id instead of the item itself? | $0.070 | $0.088 | -20% |
+| 7 | Would renaming ICustomerService.InsertCustomerAddressAsync break anything? which places call it, plugins and tests included | $0.048 | $0.064 | -25% |
+| 8 | What can cause an order to be voided through IOrderProcessingService.VoidOfflineAsync? | $0.063 | $0.094 | -33% |
+
 **Correctness.** All expected facts were found on both sides; the one answer marked down (grep, `CreatePasswordHash`)
 gave line numbers instead of some method names. Reading every answer:
 
