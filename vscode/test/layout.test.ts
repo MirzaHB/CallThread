@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseChangeImpact, type ChangeImpact } from "../src/contract";
-import { layoutImpact, sampleEdge, type GraphLayout } from "../src/webview/layout";
+import { layoutImpact, sampleEdge, withoutHelpers, type GraphLayout } from "../src/webview/layout";
 
 const real = parseChangeImpact(JSON.parse(readFileSync(join(__dirname, "fixtures", "real-impact.json"), "utf8")));
 const fixture = parseChangeImpact(JSON.parse(readFileSync(join(__dirname, "..", "fixtures", "sample-impact.json"), "utf8")));
@@ -37,36 +37,44 @@ describe("layoutImpact", () => {
     }
   });
 
-  it("does not overlap nodes within a column", () => {
-    const cols = new Map<number, typeof layout.nodes>();
-    for (const n of layout.nodes) cols.set(n.column, [...(cols.get(n.column) ?? []), n]);
-    for (const col of cols.values()) {
-      const sorted = [...col].sort((a, b) => a.y - b.y);
-      for (let i = 1; i < sorted.length; i++) {
-        expect(sorted[i]!.y).toBeGreaterThanOrEqual(sorted[i - 1]!.y + sorted[i - 1]!.height);
+  it("does not overlap nodes within a row", () => {
+    for (const l of [layout, layoutImpact(real)]) {
+      for (const a of l.nodes) {
+        for (const b of l.nodes) {
+          if (a !== b && a.row === b.row && a.x <= b.x) expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+        }
       }
     }
   });
 
-  it("puts frontends and entry points left of changed nodes, entities right", () => {
-    const changedCol = byId(layout, "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)").column;
-    const changed = layout.nodes.filter((n) => n.role === "changed");
-    expect(changed).toHaveLength(3);
-    expect(new Set(changed.map((n) => n.column)).size).toBe(1);
+  it("reads from the page down to the entity, in the order the code runs", () => {
+    const steps = [
+      "frontend:web/src/api/orders.ts#createOrder",
+      "endpoint:POST /api/orders",
+      "M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+      "M:Shop.Application.OrderService.PlaceAsync(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)",
+      "M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)",
+      "entity:Shop.Domain.Orders.Order",
+    ].map((id) => byId(layout, id));
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!.y).toBeGreaterThan(steps[i - 1]!.y);
+    expect(steps.map((s) => s.role)).toEqual(["frontend", "entry", "caller", "changed", "downstream", "entity"]);
+  });
 
-    const endpoint = byId(layout, "endpoint:POST /api/orders");
-    const frontend = byId(layout, "frontend:web/src/api/orders.ts#createOrder");
-    const entity = byId(layout, "entity:Shop.Domain.Orders.Order");
-    const controller = byId(layout, "M:Shop.Api.Controllers.OrdersController.Create(Shop.Domain.Orders.OrderRequest,System.Threading.CancellationToken)");
-    const impl = byId(layout, "M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)");
-
-    expect(frontend.column).toBeLessThan(endpoint.column);
-    expect(endpoint.column).toBeLessThan(controller.column);
-    expect(controller.column).toBeLessThan(changedCol);
-    expect(impl.column).toBeGreaterThan(changedCol);
-    expect(entity.column).toBeGreaterThan(impl.column);
-    expect(endpoint.role).toBe("entry");
-    expect(entity.role).toBe("entity");
+  it("follows a call from one service into another", () => {
+    const impact = empty();
+    const change = { type: "modified" as const, linesAdded: 1, linesRemoved: 0 };
+    impact.nodes = [
+      { id: "handler", kind: "handler", name: "Handler", change },
+      { id: "api", kind: "endpoint", name: "POST /x", endpoint: { method: "POST", route: "/x" } },
+      { id: "client", kind: "method", name: "Client.Post" },
+      { id: "page", kind: "frontend", name: "Page.razor", tags: ["page /buy"], change },
+    ];
+    impact.edges = [
+      { from: "page", to: "client", kind: "calls" },
+      { from: "client", to: "api", kind: "http_calls", confidence: "medium" },
+      { from: "api", to: "handler", kind: "routes_to" },
+    ];
+    expect(layoutImpact(impact).nodes.map((n) => n.id)).toEqual(["page", "client", "api", "handler"]);
   });
 
   it("is deterministic regardless of input order", () => {
@@ -75,7 +83,7 @@ describe("layoutImpact", () => {
     expect(layoutImpact(fixture)).toEqual(layout);
   });
 
-  it("handles cycles and same-column edges", () => {
+  it("handles cycles", () => {
     const impact = empty();
     impact.nodes = [
       { id: "a", kind: "method", name: "A", change: { type: "modified", linesAdded: 1, linesRemoved: 0 } },
@@ -89,24 +97,18 @@ describe("layoutImpact", () => {
       { from: "c", to: "a", kind: "calls" },
     ];
     const l = layoutImpact(impact);
-    expect(l.nodes).toHaveLength(3);
+    expect(l.nodes.map((n) => n.id)).toEqual(["b", "a", "c"]);
     expect(l.edges).toHaveLength(4);
-    expect(byId(l, "b").column).toBeLessThan(byId(l, "a").column);
-    const same = l.edges.find((e) => e.from === "a" && e.to === "c")!;
-    expect(same.shape).toBe("loop");
-    expect(same.points[1]!.x).toBeGreaterThan(same.points[0]!.x);
   });
 
-  it("places disconnected nodes using the distance hint", () => {
+  it("places nodes without links using the distance hint", () => {
     const impact = empty();
     impact.nodes = [
       { id: "x", kind: "method", name: "X", change: { type: "modified", linesAdded: 1, linesRemoved: 1 } },
       { id: "y", kind: "method", name: "Y", distance: 2 },
       { id: "e", kind: "endpoint", name: "GET /y", endpoint: { method: "GET", route: "/y" } },
     ];
-    const l = layoutImpact(impact);
-    expect(byId(l, "y").column).toBeLessThan(byId(l, "x").column);
-    expect(byId(l, "e").column).toBeLessThan(byId(l, "y").column);
+    expect(layoutImpact(impact).nodes.map((n) => n.id)).toEqual(["e", "y", "x"]);
   });
 
   it("handles an empty impact", () => {
@@ -135,27 +137,29 @@ describe("layoutImpact", () => {
     expect([...new Set(hits)]).toEqual([]);
   });
 
-  it("gives long edges a waypoint in every column they cross", () => {
-    for (const e of layout.edges) {
-      const a = byId(layout, e.from);
-      const b = byId(layout, e.to);
-      if (e.shape === "spline") expect(e.points).toHaveLength(2 + 2 * Math.max(0, Math.abs(a.column - b.column) - 1));
-    }
-    expect(layout.edges.some((e) => e.points.length > 2)).toBe(true);
-  });
-
-  it("puts a handled message type right below its handler", () => {
+  it("puts a handled message type beside its handler", () => {
     const l = layoutImpact(real);
     const handles = real.edges.find((e) => e.kind === "handles")!;
-    const handler = byId(l, handles.from);
-    const message = byId(l, handles.to);
-    expect(message.column).toBe(handler.column);
-    const between = l.nodes.filter((n) => n.column === handler.column && n.y > handler.y && n.y < message.y);
-    expect(between).toEqual([]);
+    const [handler, message] = [byId(l, handles.from), byId(l, handles.to)];
+    expect(message.row).toBe(handler.row);
+    expect(message.x).toBeGreaterThan(handler.x);
+    expect(l.nodes.filter((n) => n.row === handler.row && n.x > handler.x && n.x < message.x)).toEqual([]);
   });
 
   it("is deterministic for the real server output", () => {
     const shuffled: ChangeImpact = { ...real, nodes: [...real.nodes].reverse(), edges: [...real.edges].reverse() };
     expect(layoutImpact(shuffled)).toEqual(layoutImpact(real));
+  });
+});
+
+describe("withoutHelpers", () => {
+  it("keeps everything on the way to a change, entry points and entities, and counts the rest", () => {
+    const { impact, hidden } = withoutHelpers(fixture);
+    const ids = new Set(impact.nodes.map((n) => n.id));
+    expect(hidden).toBe(fixture.nodes.length - impact.nodes.length);
+    expect(hidden).toBeGreaterThan(0);
+    for (const n of fixture.nodes) if (n.change || n.kind === "endpoint" || n.kind === "entity" || n.kind === "frontend") expect(ids.has(n.id)).toBe(true);
+    expect(ids.has("M:Shop.Infrastructure.HttpInventoryClient.ReserveAsync(System.String,System.Int32,System.Threading.CancellationToken)")).toBe(false);
+    for (const e of impact.edges) expect(ids.has(e.from) && ids.has(e.to)).toBe(true);
   });
 });

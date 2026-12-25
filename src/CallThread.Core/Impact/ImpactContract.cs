@@ -59,9 +59,9 @@ public sealed class ImpactNode
     /// <summary>type | method | constructor | property | field | event | endpoint | handler | hostedService | entity | frontend | external</summary>
     public required string Kind { get; set; }
 
-    public required string Name { get; init; }
+    public required string Name { get; set; }
 
-    public string? Signature { get; init; }
+    public string? Signature { get; set; }
 
     public string? Project { get; init; }
 

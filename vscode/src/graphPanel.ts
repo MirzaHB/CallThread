@@ -119,6 +119,7 @@ export class ImpactGraphPanel implements vscode.Disposable {
   <div id="summary" aria-live="polite"></div>
   <div class="tools">
     <div id="legend" aria-label="Legend"></div>
+    <button id="helpers" type="button" title="Unchanged members that the changed code calls" hidden></button>
     <button id="fit" type="button" title="Fit graph to window">Fit</button>
   </div>
 </header>
@@ -172,6 +173,7 @@ button {
   border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; padding: 3px 10px; cursor: pointer;
   font-family: inherit;
 }
+[hidden] { display: none !important; }
 button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-hoverBackground)); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 #notice { padding: 4px 12px; color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); }

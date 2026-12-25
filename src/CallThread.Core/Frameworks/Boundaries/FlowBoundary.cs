@@ -50,7 +50,11 @@ public sealed record FlowBoundaryContext(
 /// <param name="Text">The node text, e.g. <c>[HTTP] POST /api/orders/</c>.</param>
 /// <param name="Targets">Code on the other side to continue the trace into; empty when unresolved.</param>
 /// <param name="Summary">Short label for feature_map (e.g. "[HTTP] POST /api/orders"); defaults to <paramref name="Text"/>.</param>
-public sealed record FlowLink(string Key, string Text, IReadOnlyList<FlowTarget> Targets, string? Summary = null);
+public sealed record FlowLink(string Key, string Text, IReadOnlyList<FlowTarget> Targets, string? Summary = null)
+{
+    /// <summary>For an HTTP call: the endpoints it reaches, including those handled by a lambda.</summary>
+    public IReadOnlyList<Endpoint>? Endpoints { get; init; }
+}
 
 /// <summary>A member on the other side of a boundary.</summary>
 /// <param name="Member">The member to continue into (must have a body in the solution).</param>

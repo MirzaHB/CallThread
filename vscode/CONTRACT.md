@@ -50,12 +50,12 @@ interface ChangeImpact {
   base?: { ref: string; commit: string };  // branch: the base ref and merge base; working/staged: { ref: "HEAD", commit }
   summary: {
     changedSymbols: number;        // nodes with `change`
-    affectedEntryPoints: number;   // endpoint/handler/hostedService nodes reached
+    affectedEntryPoints: number;   // endpoint/handler/hostedService nodes and pages reached
     entities: number;              // entity nodes reached
   };
   nodes: ImpactNode[];
   edges: ImpactEdge[];
-  unmapped?: { path: string; reason: string }[]; // changed files with no C# symbols (e.g. .json, .ts, deleted project)
+  unmapped?: { path: string; reason: string }[]; // changed files with no C# symbols (e.g. .json, .ts, a deleted .razor file)
   truncated?: boolean;
   truncationHint?: string;          // e.g. "37 more callers; raise maxNodes or depth"
   warnings?: string[];              // e.g. "workspace still loading; results partial"
@@ -78,7 +78,7 @@ interface ImpactNode {
   };
   endpoint?: { method: string; route: string };  // for kind "endpoint" (and "frontend" calls)
   distance?: number;     // hops from the nearest changed node (0 = changed)
-  tags?: string[];       // free-form, shown as badges: "public-api", "test", "migration?", "ef-entity", "hosted-service"
+  tags?: string[];       // free-form, shown as badges: "public-api", "test", "migration?", "ef-entity", "hosted-service", "page /checkout"
 }
 
 interface ImpactEdge {
@@ -86,7 +86,7 @@ interface ImpactEdge {
   to: string;            // node id
   kind: "calls" | "implements" | "overrides" | "di_resolves" | "routes_to"
       | "handles" | "uses_entity" | "references_type" | "http_calls";
-  confidence?: "exact" | "high" | "medium";   // default "exact"; URL-matched frontend links are "medium"
+  confidence?: "exact" | "high" | "medium";   // default "exact"; links matched by URL are "medium"
   location?: { path: string; line: number };  // where the call/reference is
 }
 ```
@@ -104,7 +104,7 @@ interface ImpactEdge {
 | `handles` | handler (MediatR etc.) | request/notification type |
 | `uses_entity` | method | entity |
 | `references_type` | member | type |
-| `http_calls` | frontend call site | endpoint |
+| `http_calls` | code that calls it over HTTP | endpoint |
 
 So "what is affected by a change to X" is the walk over **incoming** edges from X
 (callers, up to endpoints and frontends), and "what X touches" is the walk over
@@ -140,7 +140,14 @@ These settle cases the shapes above leave open.
 9. **Signature changes.** A changed parameter list is one `modified` node with
    `signatureChanged: true` under the new id, not a removed node plus an added node.
 10. **Lambda endpoints** (`app.MapPost("/x", (…) => …)`) are attributed to the method that declares them.
-11. **Truncation.** Changed nodes are never dropped. When other nodes are, `truncated` is set.
+11. **Razor.** A `.razor`/`.cshtml` file is one node (`kind: "frontend"`, named after the file, at line 1) that stands
+   for its markup; members of its code blocks are ordinary nodes at their own lines. A component with a route is a page:
+   it is tagged `page <route>` and counts as an entry point.
+12. **Calls between services.** The walk continues from an endpoint to the code in the solution that requests it over HTTP
+   (`http_calls`, matched by verb and URL), and from a gRPC server method to its clients (`calls`, `confidence: "high"`).
+13. **Wrapped messages.** A message sent inside a generic wrapper (`IdentifiedCommand<CreateOrderCommand, bool>`) links the
+   sender to the inner message's handler.
+14. **Truncation.** Changed nodes are never dropped. When other nodes are, `truncated` is set.
 
 ## Discovery
 

@@ -67,12 +67,13 @@ public sealed partial class CodeQueries
                 }
             }
 
-            var entries = reached.Where(n => n.Kind is "endpoint" or "handler" or "hostedService").Select(EntryLabel).Distinct().ToList();
-            var others = reached.Where(n => n.Kind is not ("endpoint" or "handler" or "hostedService") && n.Change is null)
+            var entries = reached.Where(IsEntryPoint).Select(EntryLabel).Distinct().ToList();
+            var others = reached.Where(n => !IsEntryPoint(n) && n.Change is null)
                 .OrderBy(n => n.Distance).Select(n => n.Name).Distinct().ToList();
             o.Line(entries.Count > 0
                 ? "  ← " + string.Join(", ", entries)
                 : others.Count > 0 ? "  ← no entry point reached"
+                : ImpactBuilder.IsPage(node) ? "  ← opened by its URL"
                 : reached.Any(n => n.Change is not null) ? "  ← used only by other changed code"
                 : impact.Truncated == true ? "  ← no users within the node budget"
                 : "  ← nothing in the solution uses it");
@@ -123,8 +124,11 @@ public sealed partial class CodeQueries
             return owner;
         }
 
+        static bool IsEntryPoint(ImpactNode n) => n.Kind is "endpoint" or "handler" or "hostedService" || ImpactBuilder.IsPage(n);
+
         static string EntryLabel(ImpactNode n) => n.Kind switch
         {
+            "frontend" => $"{n.Name} [{n.Tags!.First(t => t.StartsWith(ImpactBuilder.PageTag, StringComparison.Ordinal))}]",
             "hostedService" => n.Name + " [hosted]",
             "handler" => n.Name + " [handler]",
             _ => n.Name + (n.Tags?.Contains("auth") == true ? " [auth]" : ""),

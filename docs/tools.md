@@ -50,6 +50,9 @@ Run it before committing or reviewing a branch. Arguments:
 
 Files that are not C#, build output, or changes to usings, comments and whitespace only are listed as not mapped instead of failing. Git is only read, never written.
 
+The walk crosses services: from an endpoint to the code that calls it over HTTP, and from a gRPC method to its clients.
+Razor components with a route count as entry points, so a change to an entity can lead back to the page that uses it.
+
 ```
 change_impact · working vs HEAD (f8c1269) · 1 changed symbol · 5 entry points · 0 entities
 modified OrderService.PlaceAsync  +1  src/Shop.Application/OrderService.cs:22

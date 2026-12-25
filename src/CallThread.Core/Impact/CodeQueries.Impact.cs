@@ -78,8 +78,8 @@ public sealed partial class CodeQueries
 
         if (host.IsReloading)
             warnings.Add("project files changed and are being re-evaluated; results use the previous project load");
-        if (host.LoadMessages.Any(m => m.StartsWith("Failure", StringComparison.Ordinal)))
-            warnings.Add("some projects reported load failures (see workspace_status); results may be partial");
+        if (ProjectHealth.Warning(view, host.LoadMessages) is { } health)
+            warnings.AddRange(health.Split('\n').Select(w => w.TrimStart('⚠', ' ')));
 
         var mapping = await ChangeMapper.MapAsync(view, gitRoot, files, oldCommit, fromIndex, gitAvailable, ct).ConfigureAwait(false);
         warnings.AddRange(mapping.Warnings);
@@ -101,6 +101,7 @@ public sealed partial class CodeQueries
         private readonly MessageHandlerIndex _messages;
         private readonly DiIndex _di;
         private readonly EfModelIndex _ef;
+        private readonly ServiceCallIndex _serviceCalls;
         private readonly Dictionary<string, ImpactNode> _nodes = new(StringComparer.Ordinal);
         private readonly List<ImpactEdge> _edges = [];
         private readonly HashSet<(string, string, string)> _edgeKeys = [];
@@ -114,7 +115,7 @@ public sealed partial class CodeQueries
         private bool _walkTruncated;
 
         private ImpactBuilder(SolutionView newView, SolutionView oldView, ChangeImpactRequest request,
-            EndpointIndex endpoints, MessageHandlerIndex messages, DiIndex di, EfModelIndex ef)
+            EndpointIndex endpoints, MessageHandlerIndex messages, DiIndex di, EfModelIndex ef, ServiceCallIndex serviceCalls)
         {
             _new = newView;
             _old = oldView;
@@ -123,6 +124,7 @@ public sealed partial class CodeQueries
             _messages = messages;
             _di = di;
             _ef = ef;
+            _serviceCalls = serviceCalls;
             _depth = Math.Clamp(request.Depth, 0, 12);
             _calleeDepth = Math.Clamp(request.CalleeDepth, 0, 6);
             _maxNodes = Math.Max(1, request.MaxNodes);
@@ -137,8 +139,9 @@ public sealed partial class CodeQueries
             var messages = MessageHandlerIndex.GetAsync(newView, ct);
             var di = DiIndex.GetAsync(newView, ct);
             var ef = EfModelIndex.GetAsync(newView, ct);
-            await Task.WhenAll(endpoints, messages, di, ef).ConfigureAwait(false);
-            return new ImpactBuilder(newView, oldView, request, endpoints.Result, messages.Result, di.Result, ef.Result);
+            var serviceCalls = ServiceCallIndex.GetAsync(newView, ct);
+            await Task.WhenAll(endpoints, messages, di, ef, serviceCalls).ConfigureAwait(false);
+            return new ImpactBuilder(newView, oldView, request, endpoints.Result, messages.Result, di.Result, ef.Result, serviceCalls.Result);
         }
 
         public async Task<ChangeImpact> BuildAsync(
@@ -171,7 +174,7 @@ public sealed partial class CodeQueries
             foreach (var changed in mapping.Changed.Where(c => !c.OnOldSide))
             {
                 await EntityLinksAsync(changed, ct).ConfigureAwait(false);
-                if (_calleeDepth > 0)
+                if (_calleeDepth > 0 && _nodes[SymbolText.Id(changed.Symbol)].Kind != "frontend")
                     await ExpandDownAsync(changed.Symbol, 0, ct).ConfigureAwait(false);
             }
 
@@ -214,7 +217,7 @@ public sealed partial class CodeQueries
                 Base = baseInfo,
                 Summary = new ImpactSummary(
                     ordered.Count(n => n.Change is not null),
-                    ordered.Count(n => n.Kind is "endpoint" or "handler" or "hostedService"),
+                    ordered.Count(n => n.Kind is "endpoint" or "handler" or "hostedService" || IsPage(n)),
                     ordered.Count(n => n.Kind == "entity")),
                 Nodes = ordered,
                 Edges = edges,
@@ -290,6 +293,8 @@ public sealed partial class CodeQueries
         private Task<bool> ClassifyEntryPointAsync(ISymbol symbol, SolutionView view, int distance, Queue<(ISymbol, SolutionView, int)> queue, CancellationToken ct)
         {
             _ = ct;
+            // A page is opened by its URL; other components are walked up to the pages that show them.
+            if (symbol is INamedTypeSymbol && IsPage(_nodes[SymbolText.Id(symbol)])) return Task.FromResult(true);
             if (symbol is not IMethodSymbol method) return Task.FromResult(false);
             if (IsTopLevel(method)) return Task.FromResult(true);
             var id = SymbolText.Id(method);
@@ -302,9 +307,17 @@ public sealed partial class CodeQueries
             {
                 var epNode = EndpointNode(endpoint, view, distance + 1);
                 AddEdge(epNode.Id, id, "routes_to");
+
+                // Code in the solution that calls the endpoint over HTTP is affected too.
+                if (distance + 1 < _depth)
+                    AddServiceCallers(_serviceCalls.CallsTo(endpoint), epNode.Id, "http_calls", "medium");
             }
 
             if (endpoints.Count > 0) return Task.FromResult(true);
+
+            // A gRPC server method: its callers are the clients in other services.
+            if (distance < _depth)
+                AddServiceCallers(_serviceCalls.CallsTo(method), id, "calls", "high");
 
             // Hosted services: the host calls these.
             if (method.Name is "ExecuteAsync" or "StartAsync" or "StopAsync" && IsHostedService(method.ContainingType))
@@ -323,7 +336,7 @@ public sealed partial class CodeQueries
                 AddEdge(id, messageNode.Id, "handles");
                 if (distance < _depth)
                 {
-                    foreach (var dispatch in _messages.DispatchesOf(handler.Message))
+                    foreach (var dispatch in SendersOf(handler))
                     {
                         if (dispatch.Caller is null) continue;
                         var caller = NormalizeCallable(dispatch.Caller);
@@ -344,7 +357,48 @@ public sealed partial class CodeQueries
             }
 
             return Task.FromResult(false);
+
+            void AddServiceCallers(IEnumerable<ServiceCall> calls, string target, string kind, string confidence)
+            {
+                foreach (var call in calls)
+                {
+                    if (view.ProjectOf(call.Location) is { } p && view.IsTestProject(p) && !_request.IncludeTests)
+                    {
+                        _hiddenTestCallers.Add(SymbolText.Id(call.Caller));
+                        continue;
+                    }
+
+                    var hops = kind == "http_calls" ? distance + 2 : distance + 1;
+                    var caller = ComponentOf(NormalizeCallable(call.Caller));
+                    AddEdge(NodeFor(caller, view, hops).Id, target, kind, confidence, EdgeLocation(view, call.Location));
+                    queue.Enqueue((caller, view, hops));
+                }
+            }
         }
+
+        /// <summary>
+        /// Where a handler's message is sent, including inside a generic wrapper whose handler sends it on
+        /// (<c>Send(new IdentifiedCommand&lt;CreateOrderCommand, bool&gt;(...))</c>). The wrapper's own handler is one
+        /// method shared by every message, so walking through it would connect unrelated senders.
+        /// </summary>
+        private IEnumerable<MessageDispatch> SendersOf(MessageHandler handler)
+            => _messages.DispatchesOf(handler.Message)
+                .Concat(_messages.ForwardedDispatchesOf(handler.Message)
+                    .SelectMany(f => _messages.DispatchesOf(f.Wrapper.Message)
+                        .Where(d => TypeBindings.Unify(f.Wrapper.Message, d.Message, new Dictionary<string, ITypeSymbol>(StringComparer.Ordinal)))));
+
+        /// <summary>The component, for a method Razor generates from its markup; anything else unchanged.</summary>
+        private static ISymbol ComponentOf(ISymbol symbol)
+            => symbol is not INamedTypeSymbol && symbol.ContainingType is { } type
+               && symbol.Locations.FirstOrDefault(l => l.IsInSource) is { } l && RazorMap.IsRazorOutput(l.SourceTree) && SolutionView.IsGenerated(l)
+                ? type.OriginalDefinition
+                : symbol;
+
+        internal const string PageTag = "page ";
+
+        /// <summary>A Razor component with a route: something a user opens.</summary>
+        internal static bool IsPage(ImpactNode node)
+            => node.Kind == "frontend" && node.Tags?.Any(t => t.StartsWith(PageTag, StringComparison.Ordinal)) == true;
 
         // ---- walking down -----------------------------------------------------------------------
 
@@ -471,6 +525,17 @@ public sealed partial class CodeQueries
                 Distance = distance,
             };
             if (project is not null && view.IsTestProject(project)) node.Tag("test");
+            if (symbol is INamedTypeSymbol component && location is not null && RazorMap.Map(location) is { } razor)
+            {
+                node.Kind = "frontend";
+                node.Name = Path.GetFileName(razor.Path);
+                node.Signature = null;
+                foreach (var route in component.GetAttributes().Where(a => a.AttributeClass?.Name == "RouteAttribute"))
+                {
+                    if (route.ConstructorArguments is [{ Value: string template }]) node.Tag(PageTag + template);
+                }
+            }
+
             _nodes[id] = node;
             return node;
         }
@@ -657,7 +722,7 @@ public sealed partial class CodeQueries
                     MemberDeclarationSyntax member => model.GetDeclaredSymbol(member, ct),
                     _ => null,
                 };
-                if (symbol is not null) return NormalizeCallable(symbol);
+                if (symbol is not null) return ComponentOf(NormalizeCallable(symbol));
             }
 
             return null;

@@ -67,6 +67,18 @@ public sealed class ChangeImpactTests(ImpactRepoFixture repo) : IClassFixture<Im
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task HandlerBehindAGenericWrapper_ReachesOnlyItsOwnEndpoint()
+    {
+        await repo.ResetAsync();
+        await repo.EditAsync("src/Shop.Application/Returns/ReturnCommands.cs", "        request.Approve();", "        request.Approve();\n        _ = request.Id;");
+        var impact = (await RunAsync()).Impact!;
+
+        // Both endpoints send IdentifiedCommand<T, bool>; only one of them wraps this handler's command.
+        var endpoint = Assert.Single(impact.Nodes, n => n.Kind == "endpoint");
+        Assert.Contains("approve", endpoint.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
     private Task<ChangeImpactResult> RunAsync(ChangeImpactRequest? request = null)
         => repo.Shop.Queries.ChangeImpactAsync(request ?? new ChangeImpactRequest(), _ct);
 

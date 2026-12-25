@@ -7,13 +7,15 @@ about to commit or push it lists:
 
 - **Changed members**: the methods, properties and types your diff touches, with `+/−` line counts and a marker when a public signature changed.
 - **Who is affected**: expand a changed member to walk its callers (through interfaces and DI) up to the entry points that reach it.
-- **Entry points affected**: API endpoints, hosted services, handlers and frontend calls that can reach a change.
+- **Entry points affected**: pages, API endpoints, hosted services and handlers that can reach a change, across services.
 - **Entities**: EF Core entities the changes touch.
 - **Other changed files**: changed files with no C# symbols (config, TypeScript, …).
 
-`CallThread: Open Impact Graph` shows the same data as an interactive graph: entry
-points on the left, changed members in the middle, what they touch on the right.
-Click a node or tree item to open the code.
+`CallThread: Open Impact Graph` shows the same data as an interactive graph that reads from top
+to bottom in the order the code runs: pages and endpoints first, changed members in red,
+database entities last. Click a node to follow its path, double-click it to open the code.
+
+![The impact graph of a pull request that adds a gift message at checkout](https://raw.githubusercontent.com/MirzaHB/CallThread/main/docs/images/change-impact.png)
 
 All of this comes from the CallThread engine (the C# compiler's semantic model), so it
 is exact rather than text matching. Frontend links matched by URL are marked as such.

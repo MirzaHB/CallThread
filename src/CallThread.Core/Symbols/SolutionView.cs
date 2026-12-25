@@ -89,10 +89,13 @@ public sealed partial class SolutionView
     public static bool IsGenerated(Location location)
     {
         if (RazorMap.IsRazorOutput(location.SourceTree)) return RazorMap.Map(location) is null;
-        var path = location.SourceTree?.FilePath ?? "";
-        return path.Contains("/obj/", StringComparison.Ordinal) || path.Contains("\\obj\\", StringComparison.Ordinal)
-            || path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase);
+        return IsGeneratedPath(location.SourceTree?.FilePath ?? "");
     }
+
+    /// <summary>A file under obj/ or named *.g.cs.</summary>
+    public static bool IsGeneratedPath(string path)
+        => path.Contains("/obj/", StringComparison.Ordinal) || path.Contains("\\obj\\", StringComparison.Ordinal)
+            || path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Project name without the "(net8.0)" suffix MSBuildWorkspace adds for multi-targeting.</summary>
     public static string DisplayName(Project project)

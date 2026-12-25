@@ -6,7 +6,7 @@
  * Everything is built with DOM APIs; no data is ever passed through innerHTML.
  */
 import type { ChangeImpact } from "../contract";
-import { BADGE_CHAR, edgePathData, layoutImpact, methodWidth, nodeText, PAD, SUB_CHAR, TITLE_CHAR, type GraphLayout, type LaidOutEdge, type LaidOutNode, type NodeRole } from "./layout";
+import { BADGE_CHAR, edgePathData, layoutImpact, methodWidth, nodeText, PAD, SUB_CHAR, TITLE_CHAR, withoutHelpers, type GraphLayout, type LaidOutEdge, type LaidOutNode, type NodeRole } from "./layout";
 
 interface VsCodeApi {
   postMessage(message: unknown): void;
@@ -34,19 +34,29 @@ const summaryEl = document.getElementById("summary")!;
 const noticeEl = document.getElementById("notice")!;
 const svg = document.getElementById("graph") as unknown as SVGSVGElement;
 const fitButton = document.getElementById("fit")!;
+const helpersButton = document.getElementById("helpers")!;
 const legendEl = document.getElementById("legend")!;
 
+/** Smaller graphs show everything; larger ones start without the helpers. */
+const SHOW_ALL_UP_TO = 15;
+/** Below this the text is hard to read, so the graph is opened at this size and can be panned. */
+const READABLE_SCALE = 0.8;
+
+let latest: ChangeImpact | null = null;
 let layout: GraphLayout | undefined;
-let view: ViewState | undefined = readSavedView();
+let view: ViewState | undefined;
+let showHelpers: boolean | undefined; // undefined: decide by size
+readSavedState();
 let viewport: SVGGElement | undefined;
 let selected: string | undefined;
 const upstream = new Map<string, string[]>(); // to -> from (who depends on me)
 const downstream = new Map<string, string[]>(); // from -> to
 
-function readSavedView(): ViewState | undefined {
-  const s = vscode.getState() as { view?: ViewState } | undefined;
+function readSavedState(): void {
+  const s = vscode.getState() as { view?: ViewState; showHelpers?: boolean } | undefined;
   const v = s?.view;
-  return v && Number.isFinite(v.tx) && Number.isFinite(v.ty) && Number.isFinite(v.scale) ? v : undefined;
+  if (v && Number.isFinite(v.tx) && Number.isFinite(v.ty) && Number.isFinite(v.scale)) view = v;
+  if (typeof s?.showHelpers === "boolean") showHelpers = s.showHelpers;
 }
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, parent?: Element): SVGElementTagNameMap[K] {
@@ -106,11 +116,11 @@ function renderSummary(impact: ChangeImpact | null, message?: string): void {
 function renderLegend(): void {
   legendEl.replaceChildren();
   const items: [NodeRole, string][] = [
-    ["frontend", "Frontend"],
+    ["frontend", "Page"],
     ["entry", "Entry point"],
     ["caller", "Caller"],
     ["changed", "Changed"],
-    ["downstream", "Uses"],
+    ["downstream", "Helper"],
     ["entity", "Entity"],
   ];
   for (const [role, label] of items) {
@@ -237,8 +247,16 @@ function renderGraph(impact: ChangeImpact | null): void {
   viewport = undefined;
   upstream.clear();
   downstream.clear();
-  layout = impact && impact.nodes.length > 0 ? layoutImpact(impact) : undefined;
-  if (!layout) return;
+  layout = undefined;
+  helpersButton.hidden = true;
+  if (!impact || impact.nodes.length === 0) return;
+
+  const essential = withoutHelpers(impact);
+  const all = showHelpers ?? impact.nodes.length <= SHOW_ALL_UP_TO;
+  helpersButton.hidden = essential.hidden === 0;
+  helpersButton.textContent = all ? "Hide helpers" : `Show ${essential.hidden} helper${essential.hidden === 1 ? "" : "s"}`;
+  helpersButton.setAttribute("aria-pressed", String(all));
+  layout = layoutImpact(all ? impact : essential.impact);
 
   const defs = el("defs", {}, svg);
   for (const id of ["arrow", "arrow-active"]) {
@@ -261,7 +279,7 @@ function renderGraph(impact: ChangeImpact | null): void {
   if (selected && !layout.nodes.some((n) => n.id === selected)) selected = undefined;
   highlight(selected);
   if (view) applyView();
-  else fit();
+  else fit(READABLE_SCALE);
 }
 
 // ---------- pan & zoom ----------
@@ -272,16 +290,17 @@ function applyView(): void {
 }
 
 function saveView(): void {
-  vscode.setState({ view });
+  vscode.setState({ view, showHelpers });
 }
 
-function fit(): void {
+/** Shows the whole graph, or its top at `minScale` when it would get smaller than that. */
+function fit(minScale = 0.1): void {
   if (!layout) return;
   const r = svg.getBoundingClientRect();
   const w = r.width || 800;
   const h = r.height || 600;
-  const scale = Math.min(1.25, Math.max(0.1, Math.min(w / layout.width, h / layout.height)));
-  view = { scale, tx: (w - layout.width * scale) / 2, ty: (h - layout.height * scale) / 2 };
+  const scale = Math.min(1.25, Math.max(minScale, Math.min(w / layout.width, h / layout.height)));
+  view = { scale, tx: (w - layout.width * scale) / 2, ty: Math.max(0, (h - layout.height * scale) / 2) };
   applyView();
   saveView();
 }
@@ -330,7 +349,13 @@ svg.addEventListener(
   },
   { passive: false },
 );
-fitButton.addEventListener("click", fit);
+fitButton.addEventListener("click", () => { fit(); });
+helpersButton.addEventListener("click", () => {
+  showHelpers = !(showHelpers ?? (latest?.nodes.length ?? 0) <= SHOW_ALL_UP_TO);
+  view = undefined;
+  renderGraph(latest);
+  saveView();
+});
 
 // ---------- messaging ----------
 
@@ -338,6 +363,7 @@ window.addEventListener("message", (ev: MessageEvent<unknown>) => {
   const msg = ev.data as Partial<HostMessage> | null;
   if (msg?.type !== "impact") return;
   const impact = msg.impact ?? null;
+  latest = impact;
   renderSummary(impact, msg.message);
   renderGraph(impact);
 });

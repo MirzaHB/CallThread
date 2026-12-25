@@ -52,6 +52,7 @@ internal static class ChangeMapper
         var newSolution = view.Solution;
         var oldSolution = view.Solution;
         var work = new List<(FileChange Change, DocumentId? NewDoc, DocumentId? OldDoc, bool HasOldText)>();
+        var razorWork = new List<(FileChange Change, string Path, bool HasOldText)>();
         var missingOldText = false;
 
         foreach (var change in changes)
@@ -60,9 +61,27 @@ internal static class ChangeMapper
             var oldFull = Full(gitRoot, change.OldPath ?? change.Path);
             var relToSolution = view.RelativePath(newFull);
 
+            if (RazorMap.IsRazorFile(change.Path) && RazorDocument(newSolution, newFull) is { } razorDoc && change.Status != "deleted")
+            {
+                var after = newFromIndex
+                    ? await GitDiff.ShowIndexAsync(gitRoot, change.Path, ct).ConfigureAwait(false)
+                    : await ReadFileAsync(newFull, ct).ConfigureAwait(false);
+                var before = change.Status != "added" && gitAvailable
+                    ? await GitDiff.ShowAsync(gitRoot, oldCommit, change.OldPath ?? change.Path, ct).ConfigureAwait(false)
+                    : null;
+                if (after is not null && (await newSolution.GetAdditionalDocument(razorDoc)!.GetTextAsync(ct).ConfigureAwait(false)).ToString() != after)
+                    newSolution = newSolution.WithAdditionalDocumentText(razorDoc, SourceText.From(after));
+                oldSolution = before is null
+                    ? oldSolution.RemoveAdditionalDocument(razorDoc)
+                    : oldSolution.WithAdditionalDocumentText(razorDoc, SourceText.From(before));
+                if (before is null && change.Status != "added") missingOldText = true;
+                razorWork.Add((change, newFull, before is not null || change.Status == "added"));
+                continue;
+            }
+
             if (!change.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                unmapped.Add(new ImpactUnmapped(relToSolution, "not a C# file"));
+                unmapped.Add(new ImpactUnmapped(relToSolution, RazorMap.IsRazorFile(change.Path) ? "Razor file that is deleted or not loaded yet" : "not a C# file"));
                 continue;
             }
 
@@ -161,11 +180,33 @@ internal static class ChangeMapper
                 ExpandRanges(change.Hunks.Select(h => (h.NewStart, h.NewLines))), ct).ConfigureAwait(false);
             var removedLines = await NonBlankAsync(oldDoc is null ? null : oldSolution.GetDocument(oldDoc),
                 ExpandRanges(change.Hunks.Select(h => (h.OldStart, h.OldLines))), ct).ConfigureAwait(false);
-            var touched = false;
 
             List<Decl> newDecls = newDoc is null ? [] : await DeclarationsAsync(newSolution.GetDocument(newDoc)!, ct).ConfigureAwait(false);
             List<Decl> oldDecls = oldDoc is null ? [] : await DeclarationsAsync(oldSolution.GetDocument(oldDoc)!, ct).ConfigureAwait(false);
+            Credit(change, newDecls, oldDecls, addedLines, removedLines, hasOldText);
+        }
 
+        if (razorWork.Count > 0)
+        {
+            var newRazor = await RazorDeclarationsAsync(new SolutionView(newSolution, view.RootDirectory), ct).ConfigureAwait(false);
+            var oldRazor = await RazorDeclarationsAsync(new SolutionView(oldSolution, view.RootDirectory), ct).ConfigureAwait(false);
+            foreach (var (change, path, hasOldText) in razorWork)
+            {
+                var addedLines = await NonBlankAsync(RazorDocument(newSolution, path) is { } n ? newSolution.GetAdditionalDocument(n) : null,
+                    ExpandRanges(change.Hunks.Select(h => (h.NewStart, h.NewLines))), ct).ConfigureAwait(false);
+                var removedLines = await NonBlankAsync(RazorDocument(oldSolution, path) is { } o ? oldSolution.GetAdditionalDocument(o) : null,
+                    ExpandRanges(change.Hunks.Select(h => (h.OldStart, h.OldLines))), ct).ConfigureAwait(false);
+                Credit(change, newRazor.GetValueOrDefault(path) ?? [], oldRazor.GetValueOrDefault(path) ?? [], addedLines, removedLines, hasOldText);
+            }
+        }
+
+        var changed = await ClassifyAsync(byId, newSolution, oldSolution, ct).ConfigureAwait(false);
+        return new ChangeMapping(newSolution, oldSolution, changed, unmapped, warnings);
+
+        // Adds a file's changed lines to the declarations that contain them.
+        void Credit(FileChange change, List<Decl> newDecls, List<Decl> oldDecls, HashSet<int> addedLines, HashSet<int> removedLines, bool hasOldText)
+        {
+            var touched = false;
             foreach (var decl in newDecls)
             {
                 var n = Count(decl, addedLines);
@@ -191,9 +232,47 @@ internal static class ChangeMapper
             else if (change.Hunks.Count == 0 && change.Status is not "deleted" and not "renamed")
                 unmapped.Add(new ImpactUnmapped(RelativeToSolution(view, gitRoot, change.Path), "no line changes"));
         }
+    }
 
-        var changed = await ClassifyAsync(byId, newSolution, oldSolution, ct).ConfigureAwait(false);
-        return new ChangeMapping(newSolution, oldSolution, changed, unmapped, warnings);
+    private static DocumentId? RazorDocument(Solution solution, string path)
+        => solution.GetDocumentIdsWithFilePath(path).FirstOrDefault(id => solution.GetAdditionalDocument(id) is not null);
+
+    /// <summary>
+    /// What each .razor/.cshtml file declares, in that file's own lines: the members of its code blocks, and the
+    /// component itself for everything else (markup and directives).
+    /// </summary>
+    private static async Task<Dictionary<string, List<Decl>>> RazorDeclarationsAsync(SolutionView view, CancellationToken ct)
+    {
+        var result = new Dictionary<string, List<Decl>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var byFile in (await view.RazorDocumentsAsync(ct).ConfigureAwait(false)).GroupBy(d => d.RazorPath, StringComparer.OrdinalIgnoreCase))
+        {
+            INamedTypeSymbol? component = null;
+            var members = new List<Decl>();
+            foreach (var (document, _) in byFile)
+            {
+                var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+                var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+                if (root is null || model is null) continue;
+                foreach (var type in root.DescendantNodes().OfType<TypeDeclarationSyntax>().Where(t => t.Parent is not TypeDeclarationSyntax))
+                {
+                    component ??= model.GetDeclaredSymbol(type, ct);
+                    foreach (var member in type.Members)
+                    {
+                        if (RazorMap.Map(member.GetLocation()) is null) continue; // scaffolding
+                        var symbol = model.GetDeclaredSymbol(member is BaseFieldDeclarationSyntax f ? f.Declaration.Variables[0] : member, ct);
+                        if (symbol is null) continue;
+                        var (_, start, end) = SolutionView.LineRange(member);
+                        members.Add(new Decl(symbol, start, end, false, []));
+                    }
+                }
+            }
+
+            if (component is not null)
+                members.Add(new Decl(component, 1, int.MaxValue, true, members.Select(m => (m.StartLine, m.EndLine)).ToList()));
+            result[byFile.Key] = members;
+        }
+
+        return result;
     }
 
     private static async Task<List<ChangedSymbol>> ClassifyAsync(
@@ -299,9 +378,9 @@ internal static class ChangeMapper
     private static int Count(Decl decl, HashSet<int> lines)
     {
         var count = 0;
-        for (var line = decl.StartLine; line <= decl.EndLine; line++)
+        foreach (var line in lines)
         {
-            if (!lines.Contains(line)) continue;
+            if (line < decl.StartLine || line > decl.EndLine) continue;
             if (decl.IsType && decl.ChildRanges.Any(r => line >= r.Start && line <= r.End)) continue;
             count++;
         }
@@ -324,7 +403,7 @@ internal static class ChangeMapper
         return count;
     }
 
-    private static async Task<HashSet<int>> NonBlankAsync(Document? document, HashSet<int> lines, CancellationToken ct)
+    private static async Task<HashSet<int>> NonBlankAsync(TextDocument? document, HashSet<int> lines, CancellationToken ct)
     {
         if (document is null) return lines;
         var text = await document.GetTextAsync(ct).ConfigureAwait(false);

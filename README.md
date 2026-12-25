@@ -39,6 +39,14 @@ buses. CallThread asks the compiler instead, and knows how those frameworks conn
 Fourteen more tools, for DI registrations, endpoints, the EF Core model, the impact of a git diff and others, are
 [available on request](docs/tools.md).
 
+## See what a pull request reaches
+
+The [VS Code extension](vscode/README.md) shows the same picture for the changes on your branch. Here a pull request adds a
+gift message at checkout. Red is what changed; the path runs from the page, through the API of another service, to the entity,
+which got a new column but no migration.
+
+![Impact graph from Checkout.razor through POST /api/orders to the Order entity](docs/images/change-impact.png)
+
 ## Does it help?
 
 For one kind of question, yes. In real Claude Code sessions with Sonnet 5.6 on nopCommerce (390,000 lines), eight "who
@@ -88,7 +96,7 @@ Open Claude Code anywhere inside a C# repository, check the connection with `/mc
 - If an answer starts with `⚠`, some projects didn't load fully. It says which and what to do, usually `dotnet restore`.
 
 There is also a [Claude Code plugin](docs/development.md#trying-a-local-build) with a skill that tells Claude when to use
-the tools, and a [VS Code extension](vscode/README.md) that shows which endpoints and entities your pending changes reach.
+the tools.
 
 ## Limits
 

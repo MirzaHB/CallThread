@@ -68,7 +68,7 @@ public sealed class HttpBoundary : IFlowBoundary
             if (lambdas.Count > 0)
                 text += (targets.Count == 0 ? " ⇒ " : " ⇒ also ") + string.Join("; ", lambdas);
             var routes = string.Join(", ", matches.Select(e => $"{e.Verb} {e.Route}").Distinct(StringComparer.Ordinal));
-            return new FlowLink($"http:{shown}", text, targets, $"[HTTP] {routes}");
+            return new FlowLink($"http:{shown}", text, targets, $"[HTTP] {routes}") { Endpoints = matches };
         }
 
         private List<Endpoint> Match(string verb, string path, string? host, out string? restrictedTo)

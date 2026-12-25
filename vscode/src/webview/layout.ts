@@ -1,16 +1,12 @@
 /**
- * Pure, deterministic left-to-right layered layout for a change-impact graph.
+ * Pure, deterministic top-to-bottom layout for a change-impact graph, in the order the code runs:
+ * pages and endpoints at the top, then what they call, down to the database entities.
  *
- * Columns, left to right:
- *   frontend call sites · entry points (endpoints, handlers, hosted services)
- *   · callers (farthest first) · CHANGED · downstream (callees, DI impls) · entities
- *
- * Layers come from the graph: a BFS over incoming edges from the changed nodes
- * for the left side ("who is affected") and over outgoing edges for the right
- * side ("what the change touches"). `distance` is only used for nodes the walk
- * does not reach. No DOM access, so it is unit tested directly.
+ * Rows come from the longest path through the graph, so every step sits below the ones that lead to it.
+ * Changed members stay where they belong in that flow and stand out by colour. No DOM access, so it is
+ * unit tested directly.
  */
-import { ENTRY_POINT_KINDS, type ChangeImpact, type Confidence, type EdgeKind, type ImpactNode } from "../contract";
+import { ENTRY_POINT_KINDS, type ChangeImpact, type Confidence, type EdgeKind, type ImpactEdge, type ImpactNode } from "../contract";
 
 export type NodeRole = "frontend" | "entry" | "caller" | "changed" | "downstream" | "entity";
 
@@ -18,7 +14,7 @@ export interface LaidOutNode {
   id: string;
   node: ImpactNode;
   role: NodeRole;
-  column: number;
+  row: number;
   x: number;
   y: number;
   width: number;
@@ -36,36 +32,26 @@ export interface LaidOutEdge {
   kind: EdgeKind;
   confidence: Confidence;
   /**
-   * Anchor points ordered from `from` to `to`. For `shape: "spline"` the renderer joins
-   * consecutive anchors with horizontal-tangent cubics; long edges pass through one
-   * reserved slot per intermediate column, so they never cross a node box.
-   * For `shape: "loop"` (both ends in one column) the four points are a single cubic
-   * (start, control, control, end) bulging outside the column.
+   * Anchor points ordered from `from` to `to`. For `shape: "spline"` the renderer joins consecutive anchors
+   * with vertical-tangent cubics; long edges pass through a reserved gap in every row between, so they never
+   * cross a node box. For `shape: "side"` (both ends in one row) it is a straight line between the boxes.
    */
   points: Point[];
-  shape: "spline" | "loop";
-}
-
-export interface LaidOutColumn {
-  index: number;
-  x: number;
-  width: number;
-  role: NodeRole;
+  shape: "spline" | "side";
 }
 
 export interface GraphLayout {
   nodes: LaidOutNode[];
   edges: LaidOutEdge[];
-  columns: LaidOutColumn[];
+  rows: number;
   width: number;
   height: number;
 }
 
 export const NODE_HEIGHT = 44;
-const ROW_GAP = 16;
-const COLUMN_GAP = 90;
-const VIRTUAL_HEIGHT = 6;
-const LOOP_LANE = 24;
+const ROW_GAP = 40;
+const NODE_GAP = 24;
+const LANE_WIDTH = 10;
 const MARGIN = 24;
 const CHAR_WIDTH = 7;
 const MIN_WIDTH = 96;
@@ -84,6 +70,9 @@ export function nodeText(node: ImpactNode): NodeText {
     title: node.endpoint && node.kind === "endpoint" ? node.endpoint.route : node.name,
     subtitle: node.project ?? node.location?.path ?? node.kind,
   };
+  const page = node.tags?.find((t) => t.startsWith("page "));
+  if (page) text.subtitle = `${page.slice("page ".length)} · ${text.subtitle}`;
+  if (node.tags?.includes("migration?") && node.kind === "entity") text.subtitle = `needs a migration? · ${text.subtitle}`;
   if (node.endpoint) text.method = node.endpoint.method.toUpperCase();
   if (node.change) {
     const c = node.change;
@@ -106,7 +95,7 @@ export function methodWidth(method: string): number {
 /** Estimated node width from its label and badges (no DOM measuring). */
 export function estimateWidth(node: ImpactNode): number {
   const t = nodeText(node);
-  let title = PAD * 2 + t.title.length * TITLE_CHAR;
+  let title = PAD * 2 + 6 + t.title.length * TITLE_CHAR;
   if (t.method) title += methodWidth(t.method) + 6;
   if (t.badge) title += t.badge.length * BADGE_CHAR + 8;
   const sub = PAD * 2 + t.subtitle.length * SUB_CHAR;
@@ -117,298 +106,347 @@ function compareNodes(a: ImpactNode, b: ImpactNode): number {
   return a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Multi-source BFS; returns hop count from the nearest source. */
-function bfs(sources: string[], next: Map<string, string[]>, blocked: Set<string>): Map<string, number> {
-  const dist = new Map<string, number>();
-  let frontier = [...sources];
-  for (const s of frontier) dist.set(s, 0);
-  let hop = 0;
-  while (frontier.length > 0) {
-    hop++;
-    const following: string[] = [];
-    for (const id of frontier) {
-      for (const n of next.get(id) ?? []) {
-        if (dist.has(n) || blocked.has(n)) continue;
-        dist.set(n, hop);
-        following.push(n);
+function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
+/** Which way execution goes along an edge: an interface leads to its implementation, not the other way round. */
+function flow(e: ImpactEdge): [string, string] {
+  return e.kind === "implements" || e.kind === "overrides" ? [e.to, e.from] : [e.from, e.to];
+}
+
+function reachable(sources: Iterable<string>, next: Map<string, string[]>): Set<string> {
+  const seen = new Set(sources);
+  const stack = [...seen];
+  while (stack.length > 0) {
+    for (const n of next.get(stack.pop()!) ?? []) {
+      if (!seen.has(n)) {
+        seen.add(n);
+        stack.push(n);
       }
     }
-    frontier = following;
   }
-  return dist;
+  return seen;
+}
+
+/**
+ * Leaves out what the changed code merely calls: members that didn't change and don't lead to a change.
+ * Entry points, entities and everything on the way to a change stay.
+ */
+export function withoutHelpers(impact: ChangeImpact): { impact: ChangeImpact; hidden: number } {
+  const previous = new Map<string, string[]>();
+  for (const e of impact.edges) {
+    const [from, to] = flow(e);
+    append(previous, to, from);
+  }
+  const leads = reachable(impact.nodes.filter((n) => n.change).map((n) => n.id), previous);
+  const nodes = impact.nodes.filter((n) => leads.has(n.id) || n.kind === "entity" || ENTRY_POINT_KINDS.has(n.kind));
+  const kept = new Set(nodes.map((n) => n.id));
+  // A message type tells which message its handler handles, so it stays with the handler.
+  for (const e of impact.edges) {
+    if (e.kind === "handles" && kept.has(e.from) && !kept.has(e.to)) {
+      const message = impact.nodes.find((n) => n.id === e.to);
+      if (message) {
+        nodes.push(message);
+        kept.add(message.id);
+      }
+    }
+  }
+  return {
+    impact: { ...impact, nodes, edges: impact.edges.filter((e) => kept.has(e.from) && kept.has(e.to)) },
+    hidden: impact.nodes.length - nodes.length,
+  };
+}
+
+/** One place in a row: a node, or the gap a long edge passes through. */
+interface Slot {
+  id: string;
+  node?: ImpactNode;
+  width: number;
 }
 
 export function layoutImpact(impact: ChangeImpact): GraphLayout {
   const nodes = [...impact.nodes].sort(compareNodes);
+  if (nodes.length === 0) return { nodes: [], edges: [], rows: 0, width: 0, height: 0 };
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edgeKey = (e: { from: string; to: string; kind: string }): string => `${e.from}\u0000${e.to}\u0000${e.kind}`;
   const edges = impact.edges
     .filter((e) => byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
     .sort((p, q) => (edgeKey(p) < edgeKey(q) ? -1 : edgeKey(p) > edgeKey(q) ? 1 : 0));
 
-  const incoming = new Map<string, string[]>(); // to -> [from]
-  const outgoing = new Map<string, string[]>(); // from -> [to]
-  for (const e of edges) {
-    (incoming.get(e.to) ?? incoming.set(e.to, []).get(e.to)!).push(e.from);
-    (outgoing.get(e.from) ?? outgoing.set(e.from, []).get(e.from)!).push(e.to);
-  }
-
-  const changed = nodes.filter((n) => n.change).map((n) => n.id);
-  const changedSet = new Set(changed);
-  const left = bfs(changed, incoming, new Set());
-  const right = bfs(changed, outgoing, new Set());
-
-  // Signed layer: negative = left of the changed column, positive = right.
-  const layer = new Map<string, number>();
-  const role = new Map<string, NodeRole>();
-  for (const n of nodes) {
-    if (changedSet.has(n.id)) {
-      layer.set(n.id, 0);
-      role.set(n.id, "changed");
-    } else if (n.kind === "frontend") {
-      role.set(n.id, "frontend");
-    } else if (ENTRY_POINT_KINDS.has(n.kind)) {
-      role.set(n.id, "entry");
-    } else if (n.kind === "entity") {
-      role.set(n.id, "entity");
-    } else if (left.has(n.id)) {
-      layer.set(n.id, -left.get(n.id)!);
-      role.set(n.id, "caller");
-    } else if (right.has(n.id)) {
-      layer.set(n.id, right.get(n.id)!);
-      role.set(n.id, "downstream");
-    } else {
-      // Not reachable from a change: fall back to the server's distance hint.
-      const d = Math.max(1, n.distance ?? 1);
-      layer.set(n.id, -d);
-      role.set(n.id, "caller");
-    }
-  }
-
-  // Pinned columns: entry points left of every caller, frontends left of those,
-  // entities right of every downstream node.
-  let minLayer = 0;
-  let maxLayer = 0;
-  for (const v of layer.values()) {
-    minLayer = Math.min(minLayer, v);
-    maxLayer = Math.max(maxLayer, v);
-  }
-  const hasEntry = nodes.some((n) => role.get(n.id) === "entry");
-  const entryLayer = minLayer - 1;
-  const frontendLayer = hasEntry ? entryLayer - 1 : entryLayer;
-  const entityLayer = maxLayer + 1;
-  for (const n of nodes) {
-    const r = role.get(n.id);
-    if (r === "entry") layer.set(n.id, entryLayer);
-    else if (r === "frontend") layer.set(n.id, frontendLayer);
-    else if (r === "entity") layer.set(n.id, entityLayer);
-  }
-
-  // A message/request type handled by a handler sits next to that handler
-  // instead of in a caller column between unrelated nodes.
+  // A message type sits beside the handler that handles it instead of taking a step in the flow.
   const attachedTo = new Map<string, string>();
   for (const e of edges) {
-    if (e.kind !== "handles" || changedSet.has(e.to) || attachedTo.has(e.to)) continue;
-    const r = role.get(e.to);
-    if (r === "caller" || r === "downstream") {
-      attachedTo.set(e.to, e.from);
-      layer.set(e.to, layer.get(e.from)!);
-    }
+    if (e.kind === "handles" && !byId.get(e.to)!.change && !attachedTo.has(e.to) && !attachedTo.has(e.from)) attachedTo.set(e.to, e.from);
   }
+  const anchor = (id: string): string => attachedTo.get(id) ?? id;
 
-  // Group into columns (only non-empty layers, in left-to-right order).
-  const layerValues = [...new Set(layer.values())].sort((a, b) => a - b);
-  const columnOf = new Map(layerValues.map((v, i) => [v, i]));
-  const colIndex = (id: string): number => columnOf.get(layer.get(id)!)!;
-  const center = columnOf.get(0) ?? 0;
+  const row = assignRows(nodes, edges, attachedTo);
+  const role = assignRoles(nodes, edges);
 
-  // Column slots: real nodes plus one virtual slot per intermediate column for long edges.
-  interface Slot {
-    id: string;
-    node?: ImpactNode;
-    height: number;
-  }
-  const columns: Slot[][] = layerValues.map(() => []);
+  // Rows of slots; an edge spanning several rows gets a lane in each one between.
+  const rows: Slot[][] = Array.from({ length: Math.max(...row.values()) + 1 }, () => []);
   for (const n of nodes) {
-    if (!attachedTo.has(n.id)) columns[colIndex(n.id)]!.push({ id: n.id, node: n, height: NODE_HEIGHT });
+    if (!attachedTo.has(n.id)) rows[row.get(n.id)!]!.push({ id: n.id, node: n, width: blockWidth(n.id) });
   }
   const neighbours = new Map<string, string[]>();
   const link = (a: string, b: string): void => {
-    (neighbours.get(a) ?? neighbours.set(a, []).get(a)!).push(b);
-    (neighbours.get(b) ?? neighbours.set(b, []).get(b)!).push(a);
+    append(neighbours, a, b);
+    append(neighbours, b, a);
   };
-  const chains = new Map<number, string[]>(); // edge index -> virtual slot ids, from `from` to `to`
+  const lanes = new Map<number, string[]>(); // edge index -> lane ids, from `from` to `to`
   edges.forEach((e, ei) => {
-    const ca = colIndex(e.from);
-    const cb = colIndex(e.to);
-    if (Math.abs(ca - cb) <= 1) {
-      link(attachedTo.get(e.from) ?? e.from, attachedTo.get(e.to) ?? e.to);
-      return;
-    }
-    const step = ca < cb ? 1 : -1;
+    const [a, b] = [anchor(e.from), anchor(e.to)];
+    const [ra, rb] = [row.get(a)!, row.get(b)!];
+    if (ra === rb) return;
+    const step = ra < rb ? 1 : -1;
     const chain: string[] = [];
-    let prev = attachedTo.get(e.from) ?? e.from;
-    for (let c = ca + step; c !== cb; c += step) {
-      const id = `\u0000v${ei}:${c}`;
-      columns[c]!.push({ id, height: VIRTUAL_HEIGHT });
+    let previous = a;
+    for (let r = ra + step; r !== rb; r += step) {
+      const id = `\u0000lane${ei}:${r}`;
+      rows[r]!.push({ id, width: LANE_WIDTH });
       chain.push(id);
-      link(prev, id);
-      prev = id;
+      link(previous, id);
+      previous = id;
     }
-    link(prev, attachedTo.get(e.to) ?? e.to);
-    chains.set(ei, chain);
+    link(previous, b);
+    lanes.set(ei, chain);
   });
 
-  // Crossing reduction: barycenter sweeps outward from the changed column, then back.
-  const position = new Map<string, number>();
-  const indexColumn = (col: Slot[]): void => {
-    col.forEach((n, i) => position.set(n.id, i));
-  };
-  columns.forEach(indexColumn);
-
-  const reorder = (ci: number, refCi: number): void => {
-    const col = columns[ci];
-    const ref = columns[refCi];
-    if (!col || !ref) return;
-    const refIds = new Set(ref.map((n) => n.id));
-    const keyed = col.map((n, i) => {
-      const ps = (neighbours.get(n.id) ?? []).filter((m) => refIds.has(m)).map((m) => position.get(m)!);
-      const bary = ps.length > 0 ? ps.reduce((a, b) => a + b, 0) / ps.length : i;
-      return { n, bary, i };
-    });
-    keyed.sort((a, b) => a.bary - b.bary || a.i - b.i);
-    columns[ci] = keyed.map((k) => k.n);
-    indexColumn(columns[ci]);
-  };
-  for (let pass = 0; pass < 3; pass++) {
-    for (let ci = center - 1; ci >= 0; ci--) reorder(ci, ci + 1);
-    for (let ci = center + 1; ci < columns.length; ci++) reorder(ci, ci - 1);
-    if (center > 0) reorder(center, center - 1);
-    else if (center + 1 < columns.length) reorder(center, center + 1);
-  }
-
-  // Attached nodes go directly below their anchor (in name order when several share one).
-  for (const [id, anchor] of [...attachedTo].sort((a, b) => compareNodes(byId.get(b[0])!, byId.get(a[0])!))) {
-    const col = columns[colIndex(id)]!;
-    const at = col.findIndex((sl) => sl.id === anchor);
-    col.splice(at + 1, 0, { id, node: byId.get(id)!, height: NODE_HEIGHT });
-  }
+  orderRows(rows, neighbours);
+  const centre = placeRows(rows, neighbours);
 
   // Coordinates.
-  const colWidths = columns.map((col) => Math.max(MIN_WIDTH, ...col.filter((sl) => sl.node).map((sl) => estimateWidth(sl.node!))));
-  const colHeights = columns.map((col) => col.reduce((h, sl) => h + sl.height, 0) + Math.max(0, col.length - 1) * ROW_GAP);
-  const contentHeight = Math.max(NODE_HEIGHT, ...colHeights);
+  const left = Math.min(...rows.flat().map((s) => centre.get(s.id)! - s.width / 2));
+  const offset = MARGIN - left;
   const placed = new Map<string, LaidOutNode>();
-  const virtualY = new Map<string, number>(); // virtual slot id -> centre y
-  const outColumns: LaidOutColumn[] = [];
-  let x = MARGIN;
-  columns.forEach((col, ci) => {
-    const w = colWidths[ci]!;
-    let y = MARGIN + (contentHeight - colHeights[ci]!) / 2;
-    for (const sl of col) {
-      if (sl.node) {
-        const width = estimateWidth(sl.node);
-        placed.set(sl.id, { id: sl.id, node: sl.node, role: role.get(sl.id)!, column: ci, x: x + (w - width) / 2, y, width, height: NODE_HEIGHT });
-      } else {
-        virtualY.set(sl.id, y + sl.height / 2);
+  rows.forEach((slots, r) => {
+    for (const s of slots) {
+      if (!s.node) continue;
+      let x = centre.get(s.id)! - s.width / 2 + offset;
+      for (const n of [s.node, ...attachedNodes(s.id)]) {
+        const width = estimateWidth(n);
+        placed.set(n.id, { id: n.id, node: n, role: role.get(n.id)!, row: r, x, y: MARGIN + r * (NODE_HEIGHT + ROW_GAP), width, height: NODE_HEIGHT });
+        x += width + NODE_GAP;
       }
-      y += sl.height + ROW_GAP;
     }
-    const first = col.find((sl) => sl.node);
-    outColumns.push({ index: ci, x, width: w, role: first ? role.get(first.id)! : "caller" });
-    x += w + COLUMN_GAP;
   });
 
-  const outEdges: LaidOutEdge[] = [];
-  edges.forEach((e, ei) => {
-    const a = placed.get(e.from)!;
-    const b = placed.get(e.to)!;
-    const confidence = e.confidence ?? "exact";
-    if (a.column === b.column) {
-      outEdges.push({ from: e.from, to: e.to, kind: e.kind, confidence, shape: "loop", points: loop(a, b, outColumns[a.column]!) });
-      return;
+  const outEdges = edges.map((e, ei): LaidOutEdge => {
+    const [a, b] = [placed.get(e.from)!, placed.get(e.to)!];
+    const common = { from: e.from, to: e.to, kind: e.kind, confidence: e.confidence ?? "exact" };
+    if (a.row === b.row) {
+      const y = a.y + NODE_HEIGHT / 2;
+      const points = a.x < b.x ? [{ x: a.x + a.width, y }, { x: b.x, y }] : [{ x: a.x, y }, { x: b.x + b.width, y }];
+      return { ...common, shape: "side", points };
     }
-    const forward = a.column < b.column;
-    const points: Point[] = [{ x: forward ? a.x + a.width : a.x, y: a.y + a.height / 2 }];
-    for (const vid of chains.get(ei) ?? []) {
-      const c = outColumns[Number(vid.slice(vid.indexOf(":") + 1))]!;
-      const vy = virtualY.get(vid)!;
-      // Cross the column horizontally inside the reserved slot.
-      points.push({ x: forward ? c.x : c.x + c.width, y: vy }, { x: forward ? c.x + c.width : c.x, y: vy });
+    const down = a.row < b.row;
+    const points: Point[] = [{ x: a.x + a.width / 2, y: down ? a.y + a.height : a.y }];
+    for (const id of lanes.get(ei) ?? []) {
+      const x = centre.get(id)! + offset;
+      const top = MARGIN + Number(id.slice(id.indexOf(":") + 1)) * (NODE_HEIGHT + ROW_GAP);
+      points.push({ x, y: down ? top : top + NODE_HEIGHT }, { x, y: down ? top + NODE_HEIGHT : top });
     }
-    points.push({ x: forward ? b.x : b.x + b.width, y: b.y + b.height / 2 });
-    outEdges.push({ from: e.from, to: e.to, kind: e.kind, confidence, shape: "spline", points });
+    points.push({ x: b.x + b.width / 2, y: down ? b.y : b.y + b.height });
+    return { ...common, shape: "spline", points };
   });
-  outEdges.sort((p, q) => (p.from + "\u0000" + p.to + p.kind < q.from + "\u0000" + q.to + q.kind ? -1 : 1));
 
-  const laidOut = [...placed.values()].sort((p, q) => p.column - q.column || p.y - q.y);
+  const laidOut = [...placed.values()].sort((p, q) => p.row - q.row || p.x - q.x);
+  const right = Math.max(...rows.flat().map((s) => centre.get(s.id)! + s.width / 2)) + offset;
   return {
     nodes: laidOut,
     edges: outEdges,
-    columns: outColumns,
-    width: Math.max(0, x - COLUMN_GAP) + MARGIN,
-    height: contentHeight + 2 * MARGIN,
+    rows: rows.length,
+    width: right + MARGIN,
+    height: rows.length * (NODE_HEIGHT + ROW_GAP) - ROW_GAP + 2 * MARGIN,
   };
+
+  function attachedNodes(id: string): ImpactNode[] {
+    return nodes.filter((n) => attachedTo.get(n.id) === id);
+  }
+
+  /** A node together with the message types beside it. */
+  function blockWidth(id: string): number {
+    return [byId.get(id)!, ...attachedNodes(id)].reduce((w, n) => w + estimateWidth(n) + NODE_GAP, -NODE_GAP);
+  }
 }
 
-/** Both ends in one column: out of the right edges to a lane just outside the column, down, and back. */
-function loop(a: LaidOutNode, b: LaidOutNode, col: LaidOutColumn): Point[] {
-  const ay = a.y + a.height / 2;
-  const by = b.y + b.height / 2;
-  const lane = col.x + col.width + LOOP_LANE;
-  return [{ x: a.x + a.width, y: ay }, { x: lane, y: ay }, { x: lane, y: by }, { x: b.x + b.width, y: by }];
+/** Longest path from the top; cycles are cut where a depth-first walk runs back into itself. */
+function assignRows(nodes: ImpactNode[], edges: ImpactEdge[], attachedTo: Map<string, string>): Map<string, number> {
+  const next = new Map<string, string[]>();
+  const hasPrevious = new Set<string>();
+  for (const e of edges) {
+    if (attachedTo.has(e.from) || attachedTo.has(e.to)) continue;
+    const [from, to] = flow(e);
+    append(next, from, to);
+    hasPrevious.add(to);
+  }
+  const free = nodes.filter((n) => !attachedTo.has(n.id));
+
+  const state = new Map<string, "open" | "done">();
+  const forward = new Map<string, string[]>();
+  const order: string[] = []; // reverse topological
+  const visit = (id: string): void => {
+    state.set(id, "open");
+    for (const to of next.get(id) ?? []) {
+      if (state.get(to) === "open") continue; // closes a cycle
+      append(forward, id, to);
+      if (!state.has(to)) visit(to);
+    }
+    state.set(id, "done");
+    order.push(id);
+  };
+  const rank = (n: ImpactNode): number => (hasPrevious.has(n.id) ? 2 : ENTRY_POINT_KINDS.has(n.kind) ? 0 : 1);
+  for (const n of [...free].sort((a, b) => rank(a) - rank(b))) if (!state.has(n.id)) visit(n.id);
+  order.reverse();
+
+  const row = new Map<string, number>(free.map((n) => [n.id, 0]));
+  for (const id of order) for (const to of forward.get(id) ?? []) row.set(to, Math.max(row.get(to)!, row.get(id)! + 1));
+
+  // Start each path right above what it leads to, not all the way at the top.
+  for (const id of order) {
+    const targets = forward.get(id);
+    if (!hasPrevious.has(id) && targets) row.set(id, Math.min(...targets.map((t) => row.get(t)!)) - 1);
+  }
+
+  // Entities close the picture, below everything else.
+  const isolated = free.filter((n) => !hasPrevious.has(n.id) && !next.has(n.id));
+  const connected = free.filter((n) => !isolated.includes(n) && n.kind !== "entity");
+  const last = connected.length > 0 ? Math.max(...connected.map((n) => row.get(n.id)!)) : 0;
+  for (const n of free) if (n.kind === "entity") row.set(n.id, last + 1);
+
+  // Nodes without links: changed ones join the row with the most changes, others follow the server's distance.
+  const changedRows = connected.filter((n) => n.change).map((n) => row.get(n.id)!);
+  const busiest = changedRows.sort((a, b) => count(changedRows, b) - count(changedRows, a) || a - b)[0] ?? 0;
+  for (const n of isolated) {
+    if (n.kind === "entity") continue;
+    row.set(n.id, n.change ? busiest : busiest - (ENTRY_POINT_KINDS.has(n.kind) ? 100 : Math.max(1, n.distance ?? 1)));
+  }
+
+  for (const [id, to] of attachedTo) row.set(id, row.get(to)!);
+  const used = [...new Set(row.values())].sort((a, b) => a - b);
+  return new Map([...row].map(([id, r]) => [id, used.indexOf(r)]));
+}
+
+function count(values: number[], value: number): number {
+  return values.filter((v) => v === value).length;
+}
+
+function assignRoles(nodes: ImpactNode[], edges: ImpactEdge[]): Map<string, NodeRole> {
+  const previous = new Map<string, string[]>();
+  const next = new Map<string, string[]>();
+  for (const e of edges) {
+    const [from, to] = flow(e);
+    append(previous, to, from);
+    append(next, from, to);
+  }
+  const changed = nodes.filter((n) => n.change).map((n) => n.id);
+  const leads = reachable(changed, previous);
+  const follows = reachable(changed, next);
+  return new Map(
+    nodes.map((n): [string, NodeRole] => [
+      n.id,
+      n.change ? "changed"
+      : n.kind === "frontend" ? "frontend"
+      : ENTRY_POINT_KINDS.has(n.kind) ? "entry"
+      : n.kind === "entity" ? "entity"
+      : !leads.has(n.id) && follows.has(n.id) ? "downstream"
+      : "caller",
+    ]),
+  );
+}
+
+/** Reduces crossings: sorts each row by the average position of its neighbours, sweeping down and up. */
+function orderRows(rows: Slot[][], neighbours: Map<string, string[]>): void {
+  const position = new Map<string, number>();
+  const index = (slots: Slot[]): void => {
+    slots.forEach((s, i) => position.set(s.id, (i + 0.5) / slots.length));
+  };
+  rows.forEach(index);
+  const sweep = (r: number, reference: number): void => {
+    const fixed = new Set(rows[reference]!.map((s) => s.id));
+    const keyed = rows[r]!.map((s, i) => {
+      const at = (neighbours.get(s.id) ?? []).filter((n) => fixed.has(n)).map((n) => position.get(n)!);
+      return { s, i, key: at.length > 0 ? at.reduce((a, b) => a + b, 0) / at.length : position.get(s.id)! };
+    });
+    rows[r] = keyed.sort((a, b) => a.key - b.key || a.i - b.i).map((k) => k.s);
+    index(rows[r]);
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    for (let r = 1; r < rows.length; r++) sweep(r, r - 1);
+    for (let r = rows.length - 2; r >= 0; r--) sweep(r, r + 1);
+  }
+}
+
+/** Horizontal centres: pulls every slot towards its neighbours, keeping the order and the gaps. */
+function placeRows(rows: Slot[][], neighbours: Map<string, string[]>): Map<string, number> {
+  const centre = new Map<string, number>();
+  const pack = (slots: Slot[], wanted: number[]): void => {
+    const xs: number[] = [];
+    slots.forEach((s, i) => {
+      const min = i === 0 ? -Infinity : xs[i - 1]! + slots[i - 1]!.width / 2 + NODE_GAP + s.width / 2;
+      xs.push(Math.max(wanted[i]!, min));
+    });
+    // Packing only pushes to the right; shift the row back so it stays centred on where it wanted to be.
+    const drift = xs.reduce((sum, x, i) => sum + x - wanted[i]!, 0) / slots.length;
+    slots.forEach((s, i) => centre.set(s.id, xs[i]! - drift));
+  };
+  for (const slots of rows) {
+    const total = slots.reduce((w, s) => w + s.width + NODE_GAP, -NODE_GAP);
+    let x = -total / 2;
+    for (const s of slots) {
+      centre.set(s.id, x + s.width / 2);
+      x += s.width + NODE_GAP;
+    }
+  }
+  const align = (r: number): void => {
+    pack(rows[r]!, rows[r]!.map((s) => {
+      const at = (neighbours.get(s.id) ?? []).map((n) => centre.get(n)!);
+      return at.length > 0 ? at.reduce((a, b) => a + b, 0) / at.length : centre.get(s.id)!;
+    }));
+  };
+  for (let pass = 0; pass < 6; pass++) {
+    for (let r = 0; r < rows.length; r++) align(r);
+    for (let r = rows.length - 1; r >= 0; r--) align(r);
+  }
+  return centre;
 }
 
 /** SVG path data for a laid-out edge (shared by the renderer and tests). */
 export function edgePathData(e: LaidOutEdge): string {
   const p = e.points;
-  if (e.shape === "loop") {
-    const [s, l1, l2, t] = [p[0]!, p[1]!, p[2]!, p[3]!];
-    const dir = Math.sign(l2.y - l1.y) || 1;
-    const r = Math.min(8, Math.abs(l2.y - l1.y) / 2);
-    return `M${s.x},${s.y} L${l1.x - r},${l1.y} Q${l1.x},${l1.y} ${l1.x},${l1.y + dir * r} L${l2.x},${l2.y - dir * r} Q${l2.x},${l2.y} ${l2.x - r},${l2.y} L${t.x},${t.y}`;
-  }
   let d = `M${p[0]!.x},${p[0]!.y}`;
   for (let i = 1; i < p.length; i++) {
-    const [c1, c2] = splineControls(p[i - 1]!, p[i]!);
-    d += ` C${c1.x},${c1.y} ${c2.x},${c2.y} ${p[i]!.x},${p[i]!.y}`;
+    const to = p[i]!;
+    if (e.shape === "side") {
+      d += ` L${to.x},${to.y}`;
+      continue;
+    }
+    const [c1, c2] = splineControls(p[i - 1]!, to);
+    d += ` C${c1.x},${c1.y} ${c2.x},${c2.y} ${to.x},${to.y}`;
   }
   return d;
 }
 
-/** Horizontal-tangent controls for one spline segment. */
+/** Vertical-tangent controls for one spline segment. */
 export function splineControls(s: Point, t: Point): [Point, Point] {
-  const dx = (t.x - s.x) / 2;
-  return [{ x: s.x + dx, y: s.y }, { x: t.x - dx, y: t.y }];
+  const dy = (t.y - s.y) / 2;
+  return [{ x: s.x, y: s.y + dy }, { x: t.x, y: t.y - dy }];
 }
 
 /** Samples an edge's path (for hit tests). */
 export function sampleEdge(e: LaidOutEdge, perSegment = 24): Point[] {
-  const p = e.points;
-  if (e.shape === "loop") {
-    // Polyline (the rounded corners stay inside it).
-    const out: Point[] = [];
-    for (let i = 1; i < p.length; i++) {
-      const s = p[i - 1]!;
-      const t = p[i]!;
-      for (let k = 0; k <= perSegment; k++) out.push({ x: s.x + ((t.x - s.x) * k) / perSegment, y: s.y + ((t.y - s.y) * k) / perSegment });
-    }
-    return out;
-  }
-  const segs: [Point, Point, Point, Point][] = p.slice(1).map((t, i) => {
-          const s = p[i]!;
-          const [c1, c2] = splineControls(s, t);
-          return [s, c1, c2, t];
-        });
   const out: Point[] = [];
-  for (const [a, b, c, d] of segs) {
+  for (let i = 1; i < e.points.length; i++) {
+    const [a, d] = [e.points[i - 1]!, e.points[i]!];
+    const [b, c] = e.shape === "side" ? [a, d] : splineControls(a, d);
     for (let k = 0; k <= perSegment; k++) {
       const t = k / perSegment;
       const u = 1 - t;
-      out.push({
-        x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x,
-        y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y,
-      });
+      const at = (p: number, q: number, r: number, s: number): number => u * u * u * p + 3 * u * u * t * q + 3 * u * t * t * r + t * t * t * s;
+      out.push({ x: at(a.x, b.x, c.x, d.x), y: at(a.y, b.y, c.y, d.y) });
     }
   }
   return out;

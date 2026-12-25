@@ -306,8 +306,8 @@ export class ImpactTreeProvider implements vscode.TreeDataProvider<Item> {
 }
 
 function entryDescription(n: ImpactNode): string {
-  const kind = n.kind === "hostedService" ? "hosted service" : n.kind === "frontend" ? "frontend" : n.kind === "handler" ? "handler" : "";
-  const tags = (n.tags ?? []).filter((t) => t !== "hosted-service").join(", ");
+  const kind = n.kind === "hostedService" ? "hosted service" : n.kind === "frontend" ? (n.tags?.find((t) => t.startsWith("page ")) ?? "component") : n.kind === "handler" ? "handler" : "";
+  const tags = (n.tags ?? []).filter((t) => t !== "hosted-service" && !t.startsWith("page ")).join(", ");
   return [kind, tags, n.project ?? "", shortLocation(n)].filter((s) => s.length > 0).join(" · ");
 }
 
