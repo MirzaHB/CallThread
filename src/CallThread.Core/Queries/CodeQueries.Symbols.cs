@@ -140,8 +140,8 @@ public sealed partial class CodeQueries
 
         var locations = target.Locations.Where(l => l.IsInSource).ToArray();
         var projectName = locations.Length > 0 && view.ProjectOf(locations[0]) is { } proj ? ProjectLabel(view, proj) : target.ContainingAssembly?.Name;
-        var written = locations.Where(l => !SolutionView.IsGenerated(l)).ToArray();
-        var generatedCount = locations.Length - written.Length;
+        var written = locations.Where(l => !SolutionView.IsGenerated(l)).DistinctBy(SolutionView.Position).ToArray();
+        var generatedCount = locations.Count(SolutionView.IsGenerated);
         o.Line(written.Length <= 1
             ? $"in {projectName} · {view.Format(target)}"
             : $"in {projectName} · {string.Join(", ", written.Select(view.Format))}" + (generatedCount > 0 ? $" (+{generatedCount} generated)" : ""));

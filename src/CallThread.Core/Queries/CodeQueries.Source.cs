@@ -76,6 +76,7 @@ public sealed partial class CodeQueries
     /// <summary>Writes every declaration of <paramref name="target"/>; returns the lines left in the budget.</summary>
     private static async Task<int> WriteSourceAsync(SolutionView view, Output o, ISymbol target, int remaining, int maxLines, CancellationToken ct)
     {
+        var shownRazor = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var reference in target.DeclaringSyntaxReferences.OrderBy(r => r.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(r => r.Span.Start))
         {
             var node = await reference.GetSyntaxAsync(ct).ConfigureAwait(false);
@@ -86,6 +87,7 @@ public sealed partial class CodeQueries
             if (node is BaseTypeDeclarationSyntax && RazorMap.SourcePath(node.SyntaxTree) is { } razorPath
                 && await view.RazorTextAsync(razorPath, ct).ConfigureAwait(false) is { } razorText)
             {
+                if (!shownRazor.Add(razorPath)) continue; // one component, several generated files
                 o.Line($"// {view.RelativePath(razorPath)}:1-{razorText.Lines.Count}");
                 remaining = WriteLines(o, razorText.Lines.Select(l => l.ToString().TrimEnd()).ToList(), remaining, maxLines);
                 continue;

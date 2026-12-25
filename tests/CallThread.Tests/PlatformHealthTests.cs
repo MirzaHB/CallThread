@@ -20,6 +20,7 @@ public sealed class PlatformHealthTests
     [Fact]
     public async Task WindowsProject_LoadsOffWindows_AndWorkloadProjectIsReportedAsSkipped()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows-only projects load normally on Windows.");
         var dir = CopyFixture();
         try
         {
@@ -48,6 +49,7 @@ public sealed class PlatformHealthTests
     [Fact]
     public async Task UnrestoredWindowsProject_AdvisesWindowsTargeting_NotPlainRestore()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows-only projects load normally on Windows.");
         var dir = CopyFixture();
         try
         {

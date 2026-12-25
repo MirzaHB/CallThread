@@ -5,7 +5,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CallThread.Core.Symbols;
 
 /// <summary>
-/// Maps code the Razor compiler generates (<c>Checkout_razor.g.cs</c>) back to the <c>.razor</c>/<c>.cshtml</c>
+/// Maps code the Razor compiler generates (<c>Checkout_razor.g.cs</c>, and since .NET 11 also
+/// <c>Checkout_razor.decl.g.cs</c>, which holds the <c>@code</c> block) back to the <c>.razor</c>/<c>.cshtml</c>
 /// file a person wrote, using the <c>#line</c> and <c>#pragma checksum</c> directives in the generated file.
 /// Lines are 1-based.
 /// </summary>
@@ -15,10 +16,8 @@ public static partial class RazorMap
     public static bool IsRazorFile(string? path)
         => path is not null && (path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>True for the C# file the Razor source generator produces for one .razor/.cshtml file.</summary>
-    public static bool IsRazorOutput(SyntaxTree? tree)
-        => tree is not null && (tree.FilePath.EndsWith("_razor.g.cs", StringComparison.OrdinalIgnoreCase)
-            || tree.FilePath.EndsWith("_cshtml.g.cs", StringComparison.OrdinalIgnoreCase));
+    /// <summary>True for a C# file the Razor source generator produces for one .razor/.cshtml file.</summary>
+    public static bool IsRazorOutput(SyntaxTree? tree) => tree is not null && OutputName().IsMatch(tree.FilePath);
 
     /// <summary>
     /// Where <paramref name="location"/> is in the Razor file, or null when it isn't Razor output or is
@@ -46,7 +45,12 @@ public static partial class RazorMap
             if (Checksum().Match(line.ToString()) is { Success: true } match) return match.Groups["path"].Value;
         }
 
-        return null;
+        // .NET 11's declaration files have no checksum: take the mapped file that this one is named after
+        // (others, such as _Imports.razor, are mapped too).
+        var name = OutputName().Match(tree.FilePath).Groups["name"].Value;
+        return LineDirective().Matches(text.ToString())
+            .Select(m => m.Groups["path"].Value)
+            .FirstOrDefault(p => IsRazorFile(p) && NotInIdentifier().Replace(FileName(p), "_").Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Lines of a Razor file that use a component as a tag (<c>&lt;CartSummary</c>).</summary>
@@ -60,6 +64,18 @@ public static partial class RazorMap
             if (tag.IsMatch(line)) yield return number;
         }
     }
+
+    /// <summary>The last segment of a path that may have been written on another OS.</summary>
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+
+    [GeneratedRegex(@"(?:^|[\\/])(?<name>[^\\/]*_(?:razor|cshtml))(?:\.decl)?\.g\.cs$", RegexOptions.IgnoreCase)]
+    private static partial Regex OutputName();
+
+    [GeneratedRegex(@"[^\w]")]
+    private static partial Regex NotInIdentifier();
+
+    [GeneratedRegex(@"^\s*#line\s[^""\r\n]*""(?<path>[^""\r\n]+)""", RegexOptions.Multiline)]
+    private static partial Regex LineDirective();
 
     [GeneratedRegex(@"^\s*#pragma\s+checksum\s+""(?<path>[^""]+)""")]
     private static partial Regex Checksum();

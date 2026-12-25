@@ -301,6 +301,8 @@ public static partial class GitDiff
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = cwd,
+            // Our own stdin carries the MCP protocol; on Windows a child that inherits it can block forever.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -323,6 +325,7 @@ public static partial class GitDiff
         if (process is null) throw new GitException("git could not be started.");
         using (process)
         {
+            process.StandardInput.Close();
             var stdout = process.StandardOutput.ReadToEndAsync(ct);
             var stderr = process.StandardError.ReadToEndAsync(ct);
             await process.WaitForExitAsync(ct).ConfigureAwait(false);

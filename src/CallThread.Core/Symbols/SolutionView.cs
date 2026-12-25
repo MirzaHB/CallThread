@@ -76,11 +76,11 @@ public sealed partial class SolutionView
         if (all.Length == 0) return $"[metadata: {symbol.ContainingAssembly?.Name}]";
 
         // Hand-written code first; generated parts (regex, logging, source generators) are only counted.
-        var written = all.Where(l => !IsGenerated(l)).ToArray();
+        var written = all.Where(l => !IsGenerated(l)).DistinctBy(Position).ToArray();
         if (written.Length == 0) return Format(all[0]) + " [generated]";
         var text = Format(written[0]);
         if (written.Length > 1) text += $" (+{written.Length - 1} partial)";
-        var generated = all.Length - written.Length;
+        var generated = all.Count(IsGenerated);
         if (generated > 0) text += $" (+{generated} generated)";
         return text;
     }

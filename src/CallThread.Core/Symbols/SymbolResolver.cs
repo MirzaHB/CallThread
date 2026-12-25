@@ -185,6 +185,7 @@ public static partial class SymbolResolver
     /// <summary>The member written on (or around) a line of a .razor/.cshtml file; its component for markup lines.</summary>
     private static async Task<ISymbol?> ResolveRazorLocationAsync(SolutionView view, string wanted, int line, CancellationToken ct)
     {
+        ISymbol? component = null;
         foreach (var (document, razorPath) in await view.RazorDocumentsAsync(ct).ConfigureAwait(false))
         {
             if (!("/" + view.RelativePath(razorPath)).EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase)
@@ -192,15 +193,14 @@ public static partial class SymbolResolver
                 continue;
             var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
             var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-            if (root is null || model is null) return null;
+            if (root is null || model is null) continue;
 
-            ISymbol? component = null;
             foreach (var node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
             {
                 if (node is BaseNamespaceDeclarationSyntax || RazorMap.Map(DeclarationLocation(node)) is null) continue;
-                if (node is BaseTypeDeclarationSyntax && component is null)
+                if (node is BaseTypeDeclarationSyntax)
                 {
-                    component = model.GetDeclaredSymbol(node, ct);
+                    component ??= model.GetDeclaredSymbol(node, ct);
                     continue;
                 }
 
@@ -210,11 +210,9 @@ public static partial class SymbolResolver
                     ? model.GetDeclaredSymbol(field.Declaration.Variables[0], ct)
                     : model.GetDeclaredSymbol(node, ct);
             }
-
-            return component;
         }
 
-        return null;
+        return component;
 
         static Location DeclarationLocation(MemberDeclarationSyntax node)
             => node is BaseTypeDeclarationSyntax type ? type.Identifier.GetLocation() : node.GetLocation();
